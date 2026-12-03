@@ -1,0 +1,122 @@
+# Predictorial
+
+An onchain AMM on Solana that prices every combination of up to eight related
+Kalshi yes/no markets from one probability table, backed by one USDC vault per
+cluster and settled straight from DFlow's market ledgers.
+
+A parlay on "Arsenal win and over 2.5 goals" is priced as the joint
+probability of that outcome, not as the product of two prices, and the vault
+only has to hold enough to pay the worst single outcome instead of backing
+every bet on its own.
+
+## How it works
+
+- A **cluster** groups k ≤ 8 legs (Kalshi markets on the same match or event).
+  The 2^k joint outcomes are the cluster's **states**; outcomes that cannot
+  happen (home win and away win) are marked invalid and priced at zero.
+- Prices come from an anchored LMSR: `p_w ∝ base_w · e^(lean_w)`. The **base**
+  is a prior built from Kalshi's own leg prices (Poisson goal model for
+  football, Gaussian copula otherwise). The **lean** is what trading has added
+  to each state.
+- A bet is any set of states. Buying `x` shares of a set with price `P` costs
+  `b · ln(1 − P + P·e^(x/b))` and pays $1 a share if the realized state is in
+  the set.
+- Depth starts at `b0 = 6 · deposit / ln(1/p_min)` and shrinks with
+  `√(time to kickoff)` toward 35% of `b0`, so late flow moves prices more.
+- Guards on every trade: slippage limit, size ≤ 0.25 b, exposure ≤ 35% of
+  vault cash on any state, $1 minimum, and the vault must always cover the
+  worst valid state.
+- At kickoff the cluster closes. Anyone can then call `resolve_cluster`,
+  which reads each leg's DFlow ledger (result byte `Y`/`N` at offset 561,
+  settled flag at 563) and settles on the realized state, or voids and refunds
+  if a ledger is scalar, unreadable, impossible, or still open 14 days later.
+
+See [docs/architecture.md](docs/architecture.md) for accounts and instruction
+flow and [docs/design-notes.md](docs/design-notes.md) for the choices that go
+beyond the spec.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `crates/amm-math` | Fixed-point (Q62) exp/ln, outcome sets, LMSR quotes, fee schedule. No Solana deps. |
+| `programs/combo-amm` | The Anchor program: 12 instructions, LiteSVM tests, compute benchmark, solvency fuzz. |
+| `programs/ledger-mirror` | Devnet program the relayer writes mirrored DFlow ledgers into, for the beta. |
+| `sdk` | TypeScript client: account decoding, exact quote mirror, instruction builders, prior builder, Blink links. |
+| `services/prior-builder` | Kalshi prices → joint prior → `create_cluster`. |
+| `services/keeper` | Closes at kickoff, resolves or voids, walks the base toward fresh prices within the update bound. |
+| `services/indexer` | Follows program transactions; HTTP API for clusters, trades, positions, LP P&L and beta stats. |
+| `services/relayer` | Copies mainnet DFlow ledgers onto the devnet mirror. |
+| `services/blinks` | Solana Actions server: every shared combo is a Blink that buys it. |
+| `app` | Demo: market board with "Make it a combo", heat map, positions and cash-out, solvency, LP view, Blink share, embeddable widget. |
+| `scripts` | Surfpool settlement replay (Wolves 2–2 Arsenal) and devnet beta setup. |
+| `reference` | Python reference model, back-tests and benchmarks; bit-exact mirror of the onchain math. |
+
+## Running it
+
+Prerequisites: Rust (stable), Solana CLI 4.4, Anchor 1.2.2, Node 22 with pnpm,
+Python 3.11+ with numpy, and Surfpool for the replay.
+
+```bash
+anchor build
+cargo test --workspace
+pnpm install
+pnpm test
+```
+
+Demo app (works offline in simulation mode):
+
+```bash
+pnpm --filter @predictorial/app dev
+```
+
+Settlement replay on a mainnet fork:
+
+```bash
+surfpool start --no-tui --no-deploy --network mainnet
+```
+
+```bash
+pnpm --filter @predictorial/scripts replay
+```
+
+Pass `--ledgers WOL=<addr>,TIE=<addr>,ARS=<addr>` to replay the real DFlow
+ledgers for that match; without it the script builds ledgers with the same
+layout and result. Output of a run is in
+[docs/runs/settlement-replay.md](docs/runs/settlement-replay.md).
+
+Reference model:
+
+```bash
+cd reference && python3 -m unittest discover -s tests -t .
+```
+
+## Devnet beta
+
+```bash
+anchor deploy --provider.cluster devnet
+```
+
+```bash
+RPC_URL=https://api.devnet.solana.com pnpm --filter @predictorial/scripts beta --keypair deployer.json --relayer <relayer pubkey>
+```
+
+Then run the relayer with the mainnet ledgers to mirror, create clusters with
+`pnpm --filter @predictorial/prior-builder start create --spec spec.json`,
+and start the keeper, indexer and Blinks server with `RPC_URL` pointed at
+devnet. Each service's flags are documented at the top of its `src/main.ts`.
+
+## Results
+
+Full tables in [docs/benchmarks.md](docs/benchmarks.md).
+
+- Compute: worst trade at 256 states uses 162k CU (gate: 200k).
+- Solvency: 0 invariant breaks in 25,000 onchain fuzz steps and 360,000 model actions.
+- Capital efficiency: one vault needs 4.8× less than backing each position on its own.
+- Joint vs independent pricing: Brier 0.1353 vs 0.1402, calibration error 0.004 vs 0.027.
+- LP back-test: +1.0% of the deposit per match on a realistic trader mix.
+- Settlement replay: the program reads the draw from the ledgers, pays every winner and empties the vault.
+
+The back-test and pricing comparisons run on synthetic matches generated from a
+fitted Poisson model. `reference/scripts/fetch_football_data.py` downloads real
+odds and results to rerun them on historical seasons.
