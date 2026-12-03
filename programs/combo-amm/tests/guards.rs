@@ -250,3 +250,33 @@ fn clipped_sale_of_a_whole_position_skips_the_minimum() {
     assert!(rounds > 1);
     env.check_invariants(&c);
 }
+
+#[test]
+fn set_admin_moves_leg_registration_to_the_new_key() {
+    use anchor_lang::{InstructionData, ToAccountMetas};
+    use anchor_lang::solana_program::instruction::Instruction;
+    use solana_keypair::Keypair;
+
+    let mut env = Env::new();
+    let next = Keypair::new();
+    env.svm.airdrop(&next.pubkey(), 1_000_000_000).unwrap();
+    let set_admin = |by: &Keypair, to: Pubkey, config: Pubkey| Instruction {
+        program_id: combo_amm::ID,
+        accounts: combo_amm::accounts::SetAdmin { admin: by.pubkey(), config }.to_account_metas(None),
+        data: combo_amm::instruction::SetAdmin { new_admin: to }.data(),
+    };
+
+    // A stranger cannot take the admin role.
+    let ix = set_admin(&next, next.pubkey(), env.config);
+    expect_err(env.send(&[ix], &[&next]), "Unauthorized");
+
+    let old = env.admin.insecure_clone();
+    let ix = set_admin(&old, next.pubkey(), env.config);
+    env.send(&[ix], &[&old]).unwrap();
+    assert_eq!(env.config_account().admin, next.pubkey());
+
+    // The old admin can no longer register legs; the new one can.
+    expect_err(env.register_leg("OLD", START + HOUR), "Unauthorized");
+    env.admin = next;
+    env.register_leg("NEW", START + HOUR).unwrap();
+}

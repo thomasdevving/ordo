@@ -1,0 +1,42 @@
+{
+ "event": {
+  "event_ticker": "KXNBAGAME-26DEC03WASMIA",
+  "series_ticker": "KXNBAGAME",
+  "title": "Washington vs Miami",
+  "sub_title": "WAS vs MIA (Dec 3)",
+  "markets": [
+   {
+    "ticker": "KXNBAGAME-26DEC03WASMIA-WAS",
+    "event_ticker": "KXNBAGAME-26DEC03WASMIA",
+    "title": "Washington wins",
+    "yes_sub_title": "Washington",
+    "floor_strike": null,
+    "strike_type": "structured",
+    "yes_bid_dollars": "0.2000",
+    "yes_ask_dollars": "0.2100",
+    "last_price_dollars": "0.2100",
+    "status": "active",
+    "result": "",
+    "occurrence_datetime": "2026-12-04T03:30:00Z",
+    "expected_expiration_time": "2026-12-04T03:30:00Z",
+    "close_time": "2026-12-06T00:30:00Z"
+   },
+   {
+    "ticker": "KXNBAGAME-26DEC03WASMIA-MIA",
+    "event_ticker": "KXNBAGAME-26DEC03WASMIA",
+    "title": "Miami wins",
+    "yes_sub_title": "Miami",
+    "floor_strike": null,
+    "strike_type": "structured",
+    "yes_bid_dollars": "0.7900",
+    "yes_ask_dollars": "0.8000",
+    "last_price_dollars": "0.8000",
+    "status": "active",
+    "result": "",
+    "occurrence_datetime": "2026-12-04T03:30:00Z",
+    "expected_expiration_time": "2026-12-04T03:30:00Z",
+    "close_time": "2026-12-06T00:30:00Z"
+   }
+  ]
+ }
+}

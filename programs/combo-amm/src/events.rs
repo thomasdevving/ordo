@@ -89,3 +89,9 @@ pub struct LiquidityWithdrawn {
     pub owner: Pubkey,
     pub amount: u64,
 }
+
+#[event]
+pub struct AdminChanged {
+    pub old_admin: Pubkey,
+    pub new_admin: Pubkey,
+}

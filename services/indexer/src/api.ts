@@ -12,6 +12,7 @@ import {
   type Cluster,
   type Rpc,
 } from "@predictorial/sdk";
+import { marketsSource } from "./markets";
 import type { PositionBook, Store } from "./store";
 
 const json = (v: unknown) => JSON.stringify(v, (_, x) => (typeof x === "bigint" ? x.toString() : x instanceof Set ? [...x] : x instanceof Map ? Object.fromEntries(x) : x));
@@ -58,8 +59,18 @@ export function serve(port: number, rpc: Rpc, store: Store) {
     return c;
   }
 
+  const listMarkets = marketsSource(rpc);
+  let marketCache: { at: number; body: unknown[] } | null = null;
+
   const routes: [RegExp, (m: RegExpMatchArray, now: number) => Promise<unknown>][] = [
     [/^\/health$/, async () => ({ ok: true, last: store.lastSignature })],
+    [
+      /^\/markets$/,
+      async () => {
+        if (!marketCache || Date.now() - marketCache.at > 10_000) marketCache = { at: Date.now(), body: await listMarkets() };
+        return marketCache.body;
+      },
+    ],
     [
       /^\/clusters$/,
       async (_m, now) => (await fetchAllClusters(rpc)).map(({ address, cluster: c }) => ({ ...clusterView(address, c, now), stats: store.clusters.get(address) ?? null })),

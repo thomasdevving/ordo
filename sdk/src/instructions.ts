@@ -78,6 +78,11 @@ export async function registerLeg(a: {
   );
 }
 
+/** Hands the admin role (leg registration) to another key; signed by the current admin. */
+export async function setAdmin(a: { admin: SignerLike; newAdmin: Address }): Promise<Instruction> {
+  return ix("set_admin", [signer(a.admin, false), w(await configAddress())], (wr) => wr.address(a.newAdmin));
+}
+
 export async function createCluster(a: {
   creator: SignerLike;
   id: bigint;

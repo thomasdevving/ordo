@@ -257,3 +257,121 @@ export function clampBaseMove(current: bigint[], target: bigint[], maxMoveBps: n
     return t > hi ? hi : t < lo ? lo : t;
   });
 }
+
+/** Standard normal CDF (Abramowitz-Stegun 7.1.26, |error| < 1.5e-7). */
+export function normCdf(x: number): number {
+  const t = 1 / (1 + 0.3275911 * Math.abs(x) / Math.SQRT2);
+  const y = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-(x * x) / 2);
+  return x >= 0 ? 0.5 * (1 + y) : 0.5 * (1 - y);
+}
+
+export interface Normal {
+  mean: number;
+  sd: number;
+}
+
+/**
+ * Fits X ~ Normal(mean, sd) to a ladder of "X > line" prices, the shape of
+ * Kalshi's spread and total markets. Probit regression, weighted towards the
+ * liquid middle of the ladder; `fallbackSd` is used when the ladder is too
+ * short to pin the spread.
+ */
+export function fitLadder(points: { line: number; p: number }[], fallbackSd: number): Normal {
+  const pts = points.filter((x) => x.p > 0.03 && x.p < 0.97).map((x) => ({ line: x.line, z: normInv(x.p), w: x.p * (1 - x.p) }));
+  if (pts.length === 0) throw new Error("ladder has no usable prices");
+  if (pts.length === 1 || new Set(pts.map((x) => x.line)).size === 1) {
+    const { line, z } = pts[0];
+    return { mean: line + z * fallbackSd, sd: fallbackSd };
+  }
+  // z = (mean - line) / sd  =>  z = a + b*line with b = -1/sd, a = mean/sd.
+  const sw = pts.reduce((s, x) => s + x.w, 0);
+  const mx = pts.reduce((s, x) => s + x.w * x.line, 0) / sw;
+  const mz = pts.reduce((s, x) => s + x.w * x.z, 0) / sw;
+  const sxx = pts.reduce((s, x) => s + x.w * (x.line - mx) ** 2, 0);
+  const sxz = pts.reduce((s, x) => s + x.w * (x.line - mx) * (x.z - mz), 0);
+  const b = sxz / sxx;
+  if (!(b < 0)) {
+    // Prices do not fall as the line rises: keep the fallback spread.
+    return { mean: mx + mz * fallbackSd, sd: fallbackSd };
+  }
+  const sd = -1 / b;
+  return { mean: (mz - b * mx) * sd, sd };
+}
+
+/** A leg on a points game: the favourite's margin or the combined total beats `line`. */
+export interface PointsLeg {
+  on: "margin" | "total";
+  line: number;
+}
+
+/**
+ * Joint table for points games (basketball, American football, hockey):
+ * margin and total are independent normals, and every leg is "beats a line",
+ * so impossible combos (covering the spread while losing) get no states.
+ */
+export function pointsJoint(legs: PointsLeg[], margin: Normal, total: Normal): { probs: number[]; valid: OutcomeSet } {
+  const n = 1 << legs.length;
+  const probs = new Array<number>(n).fill(0);
+  const reachable = new Set<number>();
+  const intervals = (on: PointsLeg["on"], d: Normal) => {
+    const lines = [...new Set(legs.filter((l) => l.on === on).map((l) => l.line))].sort((a, b) => a - b);
+    const edges = [-Infinity, ...lines, Infinity];
+    return edges.slice(1).map((hi, i) => {
+      const lo = edges[i];
+      const cdf = (x: number) => (x === Infinity ? 1 : x === -Infinity ? 0 : normCdf((x - d.mean) / d.sd));
+      // Any point strictly inside (lo, hi) decides every "beats line" leg the same way.
+      const inside = lo === -Infinity ? hi - 1 : hi === Infinity ? lo + 1 : (lo + hi) / 2;
+      return { p: cdf(hi) - cdf(lo), inside };
+    });
+  };
+  for (const m of intervals("margin", margin))
+    for (const t of intervals("total", total)) {
+      let w = 0;
+      legs.forEach((leg, i) => {
+        if ((leg.on === "margin" ? m.inside : t.inside) > leg.line) w |= 1 << i;
+      });
+      probs[w] += m.p * t.p;
+      reachable.add(w);
+    }
+  return { probs, valid: OutcomeSet.fromStates(reachable) };
+}
+
+/** Valid states under logical rules: at most one YES per exclusive group, and `a` YES implies `b` YES. */
+export function constraintMask(numLegs: number, rules: { exclusive?: number[][]; implies?: [number, number][] }): OutcomeSet {
+  const states: number[] = [];
+  const bit = (w: number, i: number) => ((w >> i) & 1) === 1;
+  for (let w = 0; w < 1 << numLegs; w++) {
+    const exclusiveOk = (rules.exclusive ?? []).every((g) => g.filter((i) => bit(w, i)).length <= 1);
+    const impliesOk = (rules.implies ?? []).every(([a, b]) => !bit(w, a) || bit(w, b));
+    if (exclusiveOk && impliesOk) states.push(w);
+  }
+  return OutcomeSet.fromStates(states);
+}
+
+/**
+ * Maximum-entropy joint over `valid` that matches each leg's marginal, by
+ * iterative proportional fitting. Used for races (who wins the conference,
+ * who wins the final) where structure, not a score model, links the legs.
+ */
+export function constrainedJoint(marginals: number[], valid: OutcomeSet, iterations = 500): number[] {
+  const n = 1 << marginals.length;
+  let p: number[] = Array.from({ length: n }, (_, w) => (valid.contains(w) ? 1 : 0));
+  const norm = (q: number[]) => {
+    const s = q.reduce((a, b) => a + b, 0);
+    return q.map((x) => x / s);
+  };
+  p = norm(p);
+  for (let it = 0; it < iterations; it++) {
+    let worst = 0;
+    marginals.forEach((target, i) => {
+      const m = Math.min(1 - 1e-6, Math.max(1e-6, target));
+      const cur = p.reduce((s, x, w) => (((w >> i) & 1) === 1 ? s + x : s), 0);
+      worst = Math.max(worst, Math.abs(cur - m));
+      if (cur <= 0 || cur >= 1) return;
+      p = p.map((x, w) => (((w >> i) & 1) === 1 ? (x * m) / cur : (x * (1 - m)) / (1 - cur)));
+    });
+    p = norm(p);
+    if (worst < 1e-9) break;
+  }
+  return p;
+}

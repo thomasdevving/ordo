@@ -1,0 +1,26 @@
+{
+  "name": "@predictorial/lister",
+  "private": true,
+  "type": "module",
+  "description": "Lists live Kalshi games and DFlow futures as funded pools and posts game results to the devnet mirrors",
+  "main": "src/plan.ts",
+  "exports": {
+    ".": "./src/plan.ts"
+  },
+  "scripts": {
+    "start": "tsx src/main.ts",
+    "typecheck": "tsc --noEmit -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@predictorial/sdk": "workspace:*",
+    "@predictorial/service-common": "workspace:*",
+    "@solana/kit": "5.5.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.1",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3",
+    "vitest": "3.2.4"
+  }
+}

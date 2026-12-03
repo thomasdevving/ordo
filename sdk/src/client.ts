@@ -73,6 +73,11 @@ export async function fetchAllClusters(rpc: Rpc): Promise<{ address: Address; cl
   return rows.map((r) => ({ address: r.address, cluster: decodeCluster(r.data) }));
 }
 
+export async function fetchAllLegs(rpc: Rpc): Promise<{ address: Address; leg: Leg }[]> {
+  const rows = await programAccounts(rpc, "Leg");
+  return rows.map((r) => ({ address: r.address, leg: decodeLeg(r.data) }));
+}
+
 export async function fetchPositions(rpc: Rpc, owner: Address): Promise<{ address: Address; position: Position }[]> {
   const rows = await programAccounts(rpc, "Position", [{ offset: POSITION_OWNER_OFFSET, bytes: addrEnc.encode(owner) as Uint8Array }]);
   return rows.map((r) => ({ address: r.address, position: decodePosition(r.data) }));

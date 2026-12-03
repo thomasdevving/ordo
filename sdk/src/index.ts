@@ -4,6 +4,7 @@ export * from "./bytes";
 export * from "./client";
 export * from "./constants";
 export * from "./events";
+export * from "./kalshi";
 export * as ix from "./instructions";
 export * from "./ledger";
 export * from "./math";

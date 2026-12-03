@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { decodeCluster, eventsFromLogs } from "@predictorial/sdk";
 import fixture from "../../../sdk/test/fixtures/cluster.json";
 import { clusterView, markPosition } from "../src/api";
+import { poolName } from "../src/markets";
 import { Store } from "../src/store";
 
 const b64 = (s: string) => Uint8Array.from(Buffer.from(s, "base64"));
@@ -31,5 +32,29 @@ describe("indexer store", () => {
     const value = markPosition(c, { cluster: fixture.cluster, owner: fixture.owner, position: "", set: fixture.trade.set, shares: 10_000_000n, spent: 0n, claimed: 0n }, fixture.now);
     expect(value).toBeGreaterThan(0n);
     expect(value).toBeLessThan(10_000_000n);
+  });
+});
+
+
+describe("pool names", () => {
+  it("uses the game title when every leg is about one game", () => {
+    const titles = new Map([
+      ["KXNBAGAME-26DEC03WASMIA", "Washington vs Miami"],
+      ["KXNBATOTAL-26DEC03WASMIA", "Washington vs Miami: Total Points"],
+      ["KXNBASPREAD-26DEC03WASMIA", "Washington vs Miami: Spreads"],
+    ]);
+    expect(poolName(["KXNBAGAME-26DEC03WASMIA-MIA", "KXNBASPREAD-26DEC03WASMIA-MIA7", "KXNBATOTAL-26DEC03WASMIA-220"], titles)).toBe("Washington vs Miami");
+  });
+
+  it("names the NFL race and joins unrelated events", () => {
+    expect(poolName(["KXNFLAFCCHAMP-27-BUF", "KXSB-27-BUF"], new Map())).toBe("Road to the Super Bowl");
+    const titles = new Map([
+      ["KXSOLD26-27JAN0100", "SOL price on Jan 1, 2027?"],
+      ["KXBTCY-27JAN0100", "Bitcoin price on Jan 1, 2027?"],
+    ]);
+    expect(poolName(["KXSOLD26-27JAN0100-T99.99", "KXBTCY-27JAN0100-B62500"], titles)).toBe("SOL price on Jan 1, 2027? + Bitcoin price on Jan 1, 2027?");
+    // "at" in a crypto title must not make it look like a game.
+    const atTitle = new Map([["KXBTCY-27JAN0100", "Bitcoin price at the end of 2026"]]);
+    expect(poolName(["KXBTCY-27JAN0100-B62500", "KXSOLD26-27JAN0100-T99.99"], atTitle)).toBe("Bitcoin price at the end of 2026 + KXSOLD26-27JAN0100");
   });
 });

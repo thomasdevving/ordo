@@ -30,6 +30,10 @@ pub mod combo_amm {
         instructions::admin::register_leg(ctx, args)
     }
 
+    pub fn set_admin(ctx: Context<SetAdmin>, new_admin: Pubkey) -> Result<()> {
+        instructions::admin::set_admin(ctx, new_admin)
+    }
+
     pub fn create_cluster<'info>(
         ctx: Context<'info, CreateCluster<'info>>,
         args: CreateClusterArgs,

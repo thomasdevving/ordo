@@ -132,6 +132,38 @@ devnet. Each service's flags are documented at the top of its `src/main.ts`.
 | Cluster: SOL and BTC at the end of 2026 | `EHAoVJYdBHSYyXfXLNtyFcWbwh2M8dUQnBUV37duCUKq` |
 | Indexer (Railway) | https://indexer-production-f71773af.up.railway.app/clusters |
 | Blinks (Railway) | https://blinks-production-1a751929.up.railway.app/actions.json |
+| Market list with names (Railway) | https://indexer-production-f71773af.up.railway.app/markets |
+| NFL title race (DFlow-settled) | `AL4eigJX9DUzFfNbzG5XXbYceaL47Sf4revsGQ3Ede8q` |
+
+### Where the markets come from
+
+`services/lister` keeps the devnet beta stocked without anyone writing spec files:
+
+- **Live games.** Every 15 minutes it lists the next games on Kalshi (NBA, NFL,
+  NHL, Premier League, Champions League; 3 per league within 72 hours) and opens
+  a pool per game: the favourite wins, covers a line near 50%, and two total
+  lines for points games; home, away, over 2.5 and both-teams-score for soccer.
+  Prices are fitted to Kalshi's own winner, spread and total ladders
+  (`pointsJoint` / `footballJoint` in the SDK), the pool closes at Kalshi's
+  official start time, and the id comes from the event ticker, so a rerun never
+  opens a second pool for the same game.
+- **Game results.** DFlow has no open single-game ledgers on mainnet right now,
+  so each game leg gets a DFlow-shaped ledger on the devnet mirror, written by
+  the relayer key; the lister fills in Kalshi's result when the game is decided
+  and the keeper settles the pool from it. The site labels these as settled from
+  Kalshi results. On mainnet, game pools need DFlow game ledgers again.
+- **Futures.** `lister futures` finds open DFlow ledgers on mainnet (straight
+  from the chain plus each YES mint's metadata) and builds the NFL title race:
+  the top two AFC and NFC teams, conference and Super Bowl legs, priced by
+  maximum entropy under "one winner per conference, a champion won its
+  conference" (`constrainedJoint`). These settle from the real DFlow ledgers via
+  the relayer.
+- **Liquidity.** Pools are funded from the services key's beta USDC and the
+  lister withdraws it again once a pool settles or voids.
+
+The services key holds the admin role (`set_admin`, so leg registration runs
+on Railway) and is the relayer and keeper; the deployer keeps the upgrade and
+mint authority.
 
 `pnpm --filter @predictorial/scripts e2e trade ...` buys a combo, reads the
 position back and cashes it out through the app's own transaction code

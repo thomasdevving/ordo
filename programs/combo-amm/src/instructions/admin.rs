@@ -80,3 +80,19 @@ pub fn register_leg(ctx: Context<RegisterLeg>, args: RegisterLegArgs) -> Result<
     leg.bump = ctx.bumps.leg;
     Ok(())
 }
+
+#[derive(Accounts)]
+pub struct SetAdmin<'info> {
+    pub admin: Signer<'info>,
+    #[account(mut, seeds = [CONFIG_SEED], bump = config.bump, has_one = admin @ AmmError::Unauthorized)]
+    pub config: Account<'info, Config>,
+}
+
+/// Hands leg registration to another key (for example an automated lister),
+/// so the program's upgrade authority never has to run on a server.
+pub fn set_admin(ctx: Context<SetAdmin>, new_admin: Pubkey) -> Result<()> {
+    let config = &mut ctx.accounts.config;
+    emit!(crate::events::AdminChanged { old_admin: config.admin, new_admin });
+    config.admin = new_admin;
+    Ok(())
+}

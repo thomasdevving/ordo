@@ -1,0 +1,92 @@
+// Readable market list: each pool with a name, category and plain-language
+// legs, taken from the Kalshi tickers its legs were registered with.
+import type { Address } from "@solana/kit";
+import {
+  categoryOf,
+  eventOf,
+  fetchAllClusters,
+  fetchAllLegs,
+  KALSHI_API,
+  leagueOf,
+  legLabel,
+  legPrices,
+  parseKalshiEvent,
+  parseKalshiMarket,
+  seriesOf,
+  statePrices,
+  type KalshiEvent,
+  type KalshiMarket,
+  type Rpc,
+} from "@predictorial/sdk";
+
+const RACE = new Set(["KXNFLAFCCHAMP", "KXNFLNFCCHAMP", "KXSB"]);
+
+/** One name for a pool: the game's title when every leg is about one game, else the events joined. */
+export function poolName(tickers: string[], titles: Map<string, string>): string {
+  if (tickers.length && tickers.every((t) => RACE.has(seriesOf(t)))) return "Road to the Super Bowl";
+  // One game: every leg is a league market (winner, spread, total, BTTS) on the same fixture.
+  const games = new Set(tickers.map((t) => eventOf(t).split("-").slice(1).join("-")));
+  const gameTitle = tickers.map((t) => titles.get(eventOf(t))).find(Boolean);
+  if (games.size === 1 && tickers.every((t) => leagueOf(t)) && gameTitle) return gameTitle.replace(/:.*$/, "");
+  const distinct = [...new Set(tickers.map((t) => titles.get(eventOf(t)) ?? eventOf(t)))];
+  return distinct.join(" + ");
+}
+
+export function marketsSource(rpc: Rpc, fetcher: typeof fetch = fetch, ttlMs = 30 * 60_000) {
+  const base = process.env.KALSHI_API ?? KALSHI_API;
+  const markets = new Map<string, { at: number; m: KalshiMarket | null }>();
+  const events = new Map<string, { at: number; e: KalshiEvent | null }>();
+  const get = async (path: string) => {
+    const res = await fetcher(`${base}${path}`);
+    return res.ok ? res.json() : null;
+  };
+  const market = async (t: string) => {
+    const hit = markets.get(t);
+    if (hit && Date.now() - hit.at < ttlMs) return hit.m;
+    const json = await get(`/markets/${encodeURIComponent(t)}`).catch(() => null);
+    const m = json ? parseKalshiMarket(json) : null;
+    markets.set(t, { at: Date.now(), m });
+    return m;
+  };
+  const event = async (t: string) => {
+    const hit = events.get(t);
+    if (hit && Date.now() - hit.at < ttlMs) return hit.e;
+    const json = await get(`/events/${encodeURIComponent(t)}`).catch(() => null);
+    const e = json ? parseKalshiEvent(json) : null;
+    events.set(t, { at: Date.now(), e });
+    return e;
+  };
+
+  return async function list(): Promise<unknown[]> {
+    const [clusters, legs] = await Promise.all([fetchAllClusters(rpc), fetchAllLegs(rpc)]);
+    // Pools store their leg accounts; index tickers by both leg and ledger address.
+    const tickerOf = new Map(legs.flatMap(({ address, leg }) => [[address as string, leg.ticker], [leg.ledger as string, leg.ticker]]));
+    const out = [];
+    for (const { address, cluster: c } of clusters) {
+      const tickers = c.legs.slice(0, c.numLegs).map((l) => tickerOf.get(l as string) ?? "");
+      const titles = new Map<string, string>();
+      for (const t of new Set(tickers.filter(Boolean).map(eventOf))) {
+        const e = await event(t);
+        if (e) titles.set(t, e.title);
+      }
+      const prices = legPrices(statePrices(c.base, c.lean, c.valid), c.numLegs);
+      const labelled = [];
+      for (const [i, t] of tickers.entries()) {
+        const m = t ? await market(t) : null;
+        labelled.push({ ticker: t, label: m ? legLabel(m) : t || `Leg ${i + 1}`, price: prices[i] });
+      }
+      out.push({
+        address: address as Address,
+        name: poolName(tickers.filter(Boolean), titles),
+        category: tickers.map(categoryOf).find(Boolean) ?? "Other",
+        status: c.statusName,
+        closeTime: c.closeTime,
+        legs: labelled,
+        cash: c.cash,
+        volume: c.volume,
+        trades: c.tradeCount,
+      });
+    }
+    return out.sort((a, b) => Number(a.closeTime) - Number(b.closeTime));
+  };
+}

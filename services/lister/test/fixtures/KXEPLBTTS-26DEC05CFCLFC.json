@@ -1,0 +1,26 @@
+{
+ "event": {
+  "event_ticker": "KXEPLBTTS-26DEC05CFCLFC",
+  "series_ticker": "KXEPLBTTS",
+  "title": "Chelsea vs Liverpool: BTTS",
+  "sub_title": "CFC vs LFC (Dec 5)",
+  "markets": [
+   {
+    "ticker": "KXEPLBTTS-26DEC05CFCLFC-BTTS",
+    "event_ticker": "KXEPLBTTS-26DEC05CFCLFC",
+    "title": "Both Teams To Score",
+    "yes_sub_title": "Both Teams To Score",
+    "floor_strike": null,
+    "strike_type": null,
+    "yes_bid_dollars": "0.6500",
+    "yes_ask_dollars": "0.6600",
+    "last_price_dollars": "0.6600",
+    "status": "active",
+    "result": "",
+    "occurrence_datetime": "2026-12-05T16:30:00Z",
+    "expected_expiration_time": "2026-12-05T16:30:00Z",
+    "close_time": "2026-12-07T12:30:00Z"
+   }
+  ]
+ }
+}
