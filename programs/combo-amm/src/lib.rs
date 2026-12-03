@@ -48,4 +48,8 @@ pub mod combo_amm {
     pub fn update_base(ctx: Context<UpdateBase>, offset: u16, values: Vec<u64>) -> Result<()> {
         instructions::cluster::update_base(ctx, offset, values)
     }
+
+    pub fn trade(ctx: Context<Trade>, args: TradeArgs) -> Result<()> {
+        instructions::trade::trade(ctx, args)
+    }
 }
