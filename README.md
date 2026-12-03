@@ -121,6 +121,29 @@ Then run the relayer with the mainnet ledgers to mirror, create clusters with
 and start the keeper, indexer and Blinks server with `RPC_URL` pointed at
 devnet. Each service's flags are documented at the top of its `src/main.ts`.
 
+### Live deployment (devnet)
+
+| What | Where |
+| --- | --- |
+| Web app (Vercel) | https://predictorial-amm.vercel.app (Live tab → Load clusters) |
+| combo-amm program | `3mM5F89kY5tUsziz8gDmAro3JVPH6e1UA1xSdkxMBpPD` |
+| ledger-mirror program | `6wGrPDQSWTPToFXg4fTUTqbbyoQM7J8cojmroqMFoZYk` |
+| Beta USDC mint | `6w9qAX6stRSris9znvsyfSsCxM6iWvtzcCyZqgiiyckU` |
+| Cluster: SOL and BTC at the end of 2026 | `EHAoVJYdBHSYyXfXLNtyFcWbwh2M8dUQnBUV37duCUKq` |
+| Indexer (Railway) | https://indexer-production-f71773af.up.railway.app/clusters |
+| Blinks (Railway) | https://blinks-production-1a751929.up.railway.app/actions.json |
+
+`pnpm --filter @predictorial/scripts e2e trade ...` buys a combo, reads the
+position back and cashes it out through the app's own transaction code
+(`app/src/chain/onchain.ts`); see the header of `scripts/src/devnet-e2e.ts`.
+
+Railway runs every service from one image: `deploy/railway/start.sh` picks the
+service from `SERVICE` and reads `RPC_URL`/`WS_URL`. The relayer and keeper
+also need `KEYPAIR_JSON` (their signing key as a JSON byte array), set in the
+Railway dashboard and never committed. Vercel builds only the app
+(`vercel.json`); `.vercelignore` and `.railwayignore` keep the Rust build out
+of the uploads.
+
 ## Results
 
 Full tables in [docs/benchmarks.md](docs/benchmarks.md).

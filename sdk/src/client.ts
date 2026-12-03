@@ -24,8 +24,10 @@ const b64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 const b58 = getBase58Decoder();
 const addrEnc = getAddressEncoder();
 
+// Reads use "confirmed" so state shows up right after a confirmed transaction;
+// the RPC default ("finalized") lags by about 13 seconds.
 export async function fetchRaw(rpc: Rpc, address: Address): Promise<Uint8Array | null> {
-  const { value } = await rpc.getAccountInfo(address, { encoding: "base64" }).send();
+  const { value } = await rpc.getAccountInfo(address, { encoding: "base64", commitment: "confirmed" }).send();
   return value ? b64(value.data[0]) : null;
 }
 
@@ -61,7 +63,7 @@ async function programAccounts(rpc: Rpc, name: string, extra: { offset: number; 
     ...(dataSize ? [{ dataSize: BigInt(dataSize) }] : []),
   ];
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const res = await rpc.getProgramAccounts(PROGRAM_ID, { encoding: "base64", filters: filters as any }).send();
+  const res = await rpc.getProgramAccounts(PROGRAM_ID, { encoding: "base64", commitment: "confirmed", filters: filters as any }).send();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return (res as any[]).map((a) => ({ address: a.pubkey as Address, data: b64(a.account.data[0]) }));
 }

@@ -14,3 +14,6 @@ __pycache__/
 .pytest_cache/
 reference/data/raw/
 keys/
+.vercel/
+.vercel
+.env*

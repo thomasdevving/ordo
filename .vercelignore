@@ -1,0 +1,15 @@
+# Upload only what the web build needs: the app, the SDK it imports, and the
+# workspace manifests pnpm needs to match the lockfile.
+/*
+!app
+!sdk
+!services
+!scripts
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.base.json
+!vercel.json
+**/node_modules
+**/dist
+**/.env*

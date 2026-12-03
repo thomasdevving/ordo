@@ -1,0 +1,20 @@
+{
+  "name": "SOL and BTC at the end of 2026",
+  "kickoff": "2027-01-01T05:00:00Z",
+  "legs": [
+    {
+      "ticker": "KXSOLD26-27JAN0100-T99.99",
+      "ledger": "6SYWF87Aaj85wHHpVotqnPUZ9h7ejXAzTJPhTaJMY3Ey",
+      "yesMint": "3NjpYnPgxSbmZVRDFSCQGrbv415FZWPbheVjpKTeo6gM"
+    },
+    {
+      "ticker": "KXBTCY-27JAN0100-B62500",
+      "ledger": "44MTCyVeusaVFnrw5f1xKQdinUvmLjYGRa6D2L7CsmLh",
+      "yesMint": "5HfBQjgZrxvme86LB2Xxvjet4S74igWu1hkUCHDRHS2L"
+    }
+  ],
+  "correlation": [
+    [1, 0.25],
+    [0.25, 1]
+  ]
+}

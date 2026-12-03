@@ -5,7 +5,8 @@
   "scripts": {
     "replay": "tsx src/replay-settlement.ts",
     "beta": "tsx src/devnet-beta.ts",
-    "typecheck": "tsc --noEmit -p ."
+    "typecheck": "tsc --noEmit -p .",
+    "e2e": "tsx src/devnet-e2e.ts"
   },
   "dependencies": {
     "@predictorial/sdk": "workspace:*",

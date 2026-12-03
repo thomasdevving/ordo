@@ -1,0 +1,19 @@
+target/
+**/node_modules/
+**/dist/
+.anchor/
+test-ledger/
+.surfpool/
+.vercel/
+.env*
+keys/
+reference/data/raw/
+# The services are Node; leave the Rust programs and research out so Railpack builds the pnpm workspace.
+Cargo.toml
+Cargo.lock
+rust-toolchain.toml
+Anchor.toml
+programs/
+crates/
+reference/
+docs/
