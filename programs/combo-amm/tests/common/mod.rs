@@ -17,7 +17,7 @@ use solana_signer::Signer;
 use solana_transaction::Transaction;
 
 pub const USDC: u64 = 1_000_000;
-pub const DFLOW: Pubkey = anchor_lang::pubkey!("pReDicTmksnPfkfiz33ndSbde2dY43KYPg4U2dbvHvb");
+pub const DFLOW: Pubkey = anchor_lang::pubkey!("pReDicTmksnPfkfiz33ndSdbe2dY43KYPg4U2dbvHvb");
 pub const TOKEN_PROGRAM: Pubkey = anchor_lang::pubkey!("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
 pub const COMPUTE_BUDGET: Pubkey = anchor_lang::pubkey!("ComputeBudget111111111111111111111111111111");
 pub const START: i64 = 1_800_000_000;

@@ -3,7 +3,7 @@ import idl from "./idl/combo_amm.json";
 
 export const PROGRAM_ID: Address = address(idl.address);
 export const LEDGER_MIRROR_PROGRAM_ID: Address = address("6wGrPDQSWTPToFXg4fTUTqbbyoQM7J8cojmroqMFoZYk");
-export const DFLOW_PROGRAM_ID: Address = address("pReDicTmksnPfkfiz33ndSbde2dY43KYPg4U2dbvHvb");
+export const DFLOW_PROGRAM_ID: Address = address("pReDicTmksnPfkfiz33ndSdbe2dY43KYPg4U2dbvHvb");
 export const TOKEN_PROGRAM_ID: Address = address("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
 export const SYSTEM_PROGRAM_ID: Address = address("11111111111111111111111111111111");
 export const BPF_LOADER_UPGRADEABLE_ID: Address = address("BPFLoaderUpgradeab1e11111111111111111111111");
