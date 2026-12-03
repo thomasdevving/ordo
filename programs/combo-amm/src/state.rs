@@ -301,3 +301,36 @@ impl Position {
 pub fn outcome_hash(set: &[u64; 4]) -> [u8; 32] {
     solana_sha256_hasher::hash(&OutcomeSet(*set).to_bytes()).to_bytes()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::mem::{offset_of, size_of};
+
+    /// Clients decode the cluster by offset; keep these in sync with sdk/src/accounts.ts.
+    #[test]
+    fn cluster_layout_is_stable() {
+        assert_eq!(size_of::<Cluster>(), 4680);
+        assert_eq!(offset_of!(Cluster, legs), 128);
+        assert_eq!(offset_of!(Cluster, id), 384);
+        assert_eq!(offset_of!(Cluster, valid), 392);
+        assert_eq!(offset_of!(Cluster, base), 424);
+        assert_eq!(offset_of!(Cluster, liability), 2472);
+        assert_eq!(offset_of!(Cluster, b0), 4520);
+        assert_eq!(offset_of!(Cluster, cash), 4552);
+        assert_eq!(offset_of!(Cluster, min_trade), 4640);
+        assert_eq!(offset_of!(Cluster, p_min_ppm), 4648);
+        assert_eq!(offset_of!(Cluster, base_fee_bps), 4652);
+        assert_eq!(offset_of!(Cluster, realized_state), 4672);
+        assert_eq!(offset_of!(Cluster, num_legs), 4674);
+        assert_eq!(offset_of!(Cluster, void_reason), 4678);
+    }
+
+    /// Same vector is checked in the TypeScript SDK.
+    #[test]
+    fn outcome_hash_vector() {
+        let h = outcome_hash(&[0b1000, 0, 0, 0]);
+        let hex: String = h.iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(hex, "067dc6a810183e9069f63c2020b692c122c8d58263ed7f5c0e531504dc3b6e06");
+    }
+}
