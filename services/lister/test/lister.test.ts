@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { LEAGUES, parseKalshiEvent, parseLedger, type KalshiEvent } from "@predictorial/sdk";
 import { openLedgerWrites, poolId, resultWrite, syntheticSource } from "../src/chain";
+import { generateKeyPairSigner } from "@solana/kit";
+import { Limits, transferChecked, transferSol } from "../src/faucet";
 import { kickoffOf, planNflRace, planPointsGame, planSoccerGame, siblings } from "../src/plan";
 
 const fixture = (t: string): KalshiEvent => parseKalshiEvent(JSON.parse(readFileSync(new URL(`./fixtures/${t}.json`, import.meta.url), "utf8")));
@@ -126,5 +128,38 @@ describe("game ledgers", () => {
       settled.set(w.bytes, w.offset);
       expect(parseLedger(settled)).toMatchObject({ outcome, settled: 1, yesPayout: payout });
     }
+  });
+});
+
+describe("faucet", () => {
+  it("allows one claim per wallet a day and undoes failed ones", () => {
+    const l = new Limits(10, 3);
+    const t = 1_800_000_000_000;
+    expect(l.check("w1", "ip", t)).toBeNull();
+    l.record("w1", "ip", t);
+    expect(l.check("w1", "ip", t + 1000)).toMatch(/already got test USDC/);
+    expect(l.check("w1", "ip", t + 25 * 3600_000)).toBeNull();
+    l.forget("w1", "ip");
+    expect(l.check("w1", "ip", t + 1000)).toBeNull();
+  });
+
+  it("limits claims per IP and per day", () => {
+    const l = new Limits(4, 2);
+    const t = 1_800_000_000_000;
+    l.record("a", "ip1", t);
+    l.record("b", "ip1", t);
+    expect(l.check("c", "ip1", t)).toMatch(/this network/);
+    l.record("c", "ip2", t);
+    l.record("d", "ip3", t);
+    expect(l.check("e", "ip4", t)).toMatch(/today's test USDC/);
+  });
+
+  it("encodes transfers the way the token and system programs expect", async () => {
+    const signer = await generateKeyPairSigner();
+    const to = (await generateKeyPairSigner()).address;
+    const tc = transferChecked(to, to, to, signer, 1_000_000_000n);
+    expect([...tc.data!]).toEqual([12, 0, 202, 154, 59, 0, 0, 0, 0, 6]);
+    const sol = transferSol(signer, to, 10_000_000n);
+    expect([...sol.data!]).toEqual([2, 0, 0, 0, 128, 150, 152, 0, 0, 0, 0, 0]);
   });
 });

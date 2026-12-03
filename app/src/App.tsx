@@ -1,207 +1,437 @@
-import { useMemo, useState, type ReactNode } from "react";
-import type { ComboLink, OutcomeSet, Quote } from "@predictorial/sdk";
-import { ComboSlip } from "./components/ComboSlip";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  IconCoins,
+  IconDeviceGamepad2,
+  IconFlame,
+  IconHelpCircle,
+  IconMenu2,
+  IconReceipt,
+  IconSearch,
+  IconX,
+} from "@tabler/icons-react";
+import type { OutcomeSet, Quote } from "@predictorial/sdk";
 import { ClockBar, SettlePanel } from "./components/Controls";
-import { HeatMap } from "./components/HeatMap";
-import { LegPicker } from "./components/LegPicker";
-import { LivePanel } from "./components/LivePanel";
-import { OnchainPanel } from "./components/OnchainPanel";
-import { WalletButton } from "./components/WalletButton";
-import { DEFAULT_RPC, simFromLive } from "./sim/live";
-import { LpPanel } from "./components/LpPanel";
 import { Positions } from "./components/Positions";
-import { SharePanel } from "./components/SharePanel";
-import { Solvency } from "./components/Solvency";
-import { emptySelection, hasPicks, selectionForState, selectionFromSet, selectionLabel, selectionSet, type Selection } from "./sim/combo";
+import { WalletButton } from "./components/WalletButton";
+import { useFaucet } from "./chain/faucet";
+import { useDevnetAccount, useUsdcBalance } from "./chain/useTx";
+import {
+  canBet,
+  CATEGORIES,
+  displayName,
+  kickoffClock,
+  phaseOf,
+  teamsOf,
+  useMarkets,
+  useNow,
+  type Market,
+} from "./data/markets";
+import { legsOf, usePool } from "./data/pool";
+import { href, useRoute, type Route } from "./route";
+import { emptySelection, type Pick, type Selection } from "./sim/combo";
 import { createDemoSim } from "./sim/demo";
-import { applyQuote, cashOut, crowdFlow, marginals, setClock, settle, walletOf, YOU, type Sim } from "./sim/engine";
-import { parseUsdc, shares, shortAddr, usdc } from "./format";
+import { applyQuote, cashOut, crowdFlow, isOpen, marginals, setClock, settle, walletOf, YOU, type Sim } from "./sim/engine";
+import { shares, usdc } from "./format";
+import { BetSlip, type SlipPool } from "./ui/BetSlip";
+import { CategoryIcon, compactUsd, Money, StatePill } from "./ui/bits";
+import { GamePage, type GameView } from "./ui/GamePage";
+import { Empty, Home } from "./ui/Home";
+import { HowItWorks } from "./ui/HowItWorks";
+import { MyBets } from "./ui/MyBets";
 
-type Mode = "sim" | "live";
+interface Slip {
+  address: string | null;
+  picks: Pick[];
+}
 
-export function Card({ title, aside, children, className }: { title: string; aside?: ReactNode; children: ReactNode; className?: string }) {
+const FAUCET_AMOUNT = "1,000";
+
+export function App() {
+  const route = useRoute();
+  const now = useNow(15_000);
+  const { markets, error } = useMarkets();
+  const [query, setQuery] = useState("");
+  const [drawer, setDrawer] = useState(false);
+  const [practiceOrigin, setPracticeOrigin] = useState<Sim>(() => createDemoSim());
+  const [practice, setPractice] = useState<Sim>(practiceOrigin);
+  // Practice keeps its own slip, so practice picks never show up on the live book.
+  const [liveSlip, setLiveSlip] = useState<Slip>({ address: null, picks: [] });
+  const [practiceSlip, setPracticeSlip] = useState<Slip>({ address: null, picks: [] });
+  const [stake, setStake] = useState("10");
+  const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => setDrawer(false), [route]);
+  useEffect(() => {
+    if (!notice) return;
+    const t = window.setTimeout(() => setNotice(null), 4000);
+    return () => window.clearTimeout(t);
+  }, [notice]);
+
+  const routeMarket = route.page === "market" ? markets?.find((m) => m.address === route.address) : undefined;
+  const inPractice = route.page === "practice" || route.page === "how";
+  const slip = inPractice ? practiceSlip : liveSlip;
+  const setSlip = inPractice ? setPracticeSlip : setLiveSlip;
+  const slipMarket = liveSlip.address ? markets?.find((m) => m.address === liveSlip.address) : undefined;
+  const slipPool = usePool(slipMarket);
+  // The game page shows the same pool as the slip most of the time; load it once either way.
+  const pagePool = usePool(routeMarket && routeMarket.address !== slipMarket?.address ? routeMarket : undefined);
+  const pageSim = routeMarket ? (routeMarket.address === slipMarket?.address ? slipPool.sim : pagePool.sim) : null;
+
+  const pool: SlipPool | null = !slip.address
+    ? null
+    : slip.address === practice.address
+      ? { mode: "practice", address: practice.address, title: `Practice · ${practice.title}`, sim: practice, error: null }
+      : { mode: "live", address: slip.address, title: slipMarket ? displayName(slipMarket) : "Loading…", sim: slipPool.sim, error: slipPool.error };
+
+  /** Toggle a pick. Combos stay inside one pool, so a pick from another pool starts a new slip. */
+  const pick = (address: string, numLegs: number, leg: number, side: "yes" | "no", title: string) => {
+    (address === practice.address ? setPracticeSlip : setLiveSlip)((s) => {
+      if (s.address !== address) {
+        if (s.address && s.picks.some(Boolean)) setNotice(`New slip for ${title}. Combos are priced inside one game.`);
+        const picks: Pick[] = new Array(numLegs).fill(null);
+        picks[leg] = side;
+        return { address, picks };
+      }
+      const picks = [...s.picks];
+      picks[leg] = picks[leg] === side ? null : side;
+      return { address, picks };
+    });
+  };
+  const pickMarket = (m: Market, leg: number, side: "yes" | "no" = "yes") => pick(m.address, m.legs.length, leg, side, displayName(m));
+
+  const practiceBuy = (set: OutcomeSet, q: Quote, label: string): string | null => {
+    const r = applyQuote(practice, YOU, set, "buy", q);
+    if (!r.ok) return r.reason;
+    setPractice(r.sim);
+    return `Bet placed: ${shares(q.shares)} shares of ${label} for ${usdc(q.total)} practice USDC.`;
+  };
+  const restartPractice = (next: Sim) => {
+    setPracticeOrigin(next);
+    setPractice(next);
+    setPracticeSlip({ address: null, picks: [] });
+  };
+
+  const counts = useMemo(() => {
+    const by: Record<string, number> = {};
+    let live = 0;
+    for (const m of markets ?? []) {
+      const ph = phaseOf(m, now);
+      if (ph === "upcoming") by[m.category] = (by[m.category] ?? 0) + 1;
+      if (ph === "inplay") live++;
+    }
+    return { by, live };
+  }, [markets, now]);
+
+  const slipCount = slip.picks.filter(Boolean).length;
+
   return (
-    <section className={`card ${className ?? ""}`}>
-      <header className="card-head">
-        <h2>{title}</h2>
-        {aside && <div className="card-aside">{aside}</div>}
-      </header>
-      {children}
-    </section>
+    <div className={`shell ${slipCount ? "with-picks" : ""}`}>
+      <Sidebar route={route} counts={counts} open={drawer} onClose={() => setDrawer(false)} />
+      <div className="main-col">
+        <TopBar query={query} onQuery={setQuery} onMenu={() => setDrawer(true)} route={route} />
+        <main className="content" id="main">
+          {route.page === "home" && (
+            <Home
+              markets={markets}
+              error={error}
+              now={now}
+              query={query}
+              category={route.category}
+              live={route.live}
+              slip={slip}
+              onPick={(m, i) => pickMarket(m, i)}
+              onBetCombo={(m, picks) => {
+                setSlip({ address: m.address, picks });
+                window.location.hash = href({ page: "market", address: m.address });
+              }}
+              balanceCta={<BalanceCta />}
+            />
+          )}
+          {route.page === "market" &&
+            (routeMarket ? (
+              <GamePage
+                view={liveView(routeMarket, pageSim, now)}
+                picks={slip.address === routeMarket.address ? slip.picks : null}
+                onPick={(i, side) => pickMarket(routeMarket, i, side)}
+                back={{ href: href({ page: "home", category: routeMarket.category }), label: routeMarket.category }}
+              />
+            ) : markets ? (
+              <Empty title="Market not found">
+                It may have settled and been removed. <a href="#/">Back to all games</a>
+              </Empty>
+            ) : (
+              <div className="skeleton-card game-skel" />
+            ))}
+          {route.page === "bets" && <MyBets markets={markets} now={now} />}
+          {route.page === "practice" && (
+            <GamePage
+              view={practiceView(practice)}
+              picks={slip.address === practice.address ? slip.picks : null}
+              onPick={(i, side) => pick(practice.address, practice.cluster.numLegs, i, side, practice.title)}
+            >
+              <section className="panel practice-tools">
+                <h3>Practice controls</h3>
+                <p className="fine">Move the clock toward kickoff, let other bettors trade, then settle the game to see payouts. Nothing here touches the chain.</p>
+                <ClockBar
+                  sim={practice}
+                  onClock={(t) => setPractice(setClock(practice, t))}
+                  onCrowd={(n) => setPractice(crowdFlow(practice, n))}
+                  onReset={() => restartPractice(createDemoSim(practiceOrigin.lpDeposit))}
+                />
+              </section>
+              <div className="how-grid">
+                <section className="panel">
+                  <h3>Your practice bets</h3>
+                  <Positions sim={practice} onCashOut={(s) => {
+                    const r = cashOut(practice, YOU, s);
+                    if (r.ok) setPractice(r.sim);
+                    else setNotice(r.reason);
+                  }} />
+                </section>
+                <section className="panel">
+                  <h3>Final score</h3>
+                  <SettlePanel key={String(practice.settlement?.state ?? "")} sim={practice} onSettle={(w) => setPractice(settle(practice, w))} />
+                </section>
+              </div>
+            </GamePage>
+          )}
+          {route.page === "how" && (
+            <HowItWorks
+              sim={practice}
+              selection={slip.address === practice.address ? { picks: slip.picks } : emptySelection(practice.cluster.numLegs)}
+              onSelection={(s: Selection) => setSlip({ address: practice.address, picks: s.picks })}
+              onRestart={(d) => restartPractice(createDemoSim(d))}
+            />
+          )}
+          <footer className="foot">
+            Predictorial devnet beta. Bets use free test USDC on Solana devnet, never real money. Prices are anchored to Kalshi; game results come from Kalshi and
+            the NFL title race settles from DFlow's onchain ledgers.
+          </footer>
+        </main>
+      </div>
+      <BetSlip
+        pool={pool}
+        picks={slip.picks}
+        onRemove={(i) => setSlip((s) => ({ ...s, picks: s.picks.map((p, j) => (j === i ? null : p)) }))}
+        onClear={() => setSlip({ address: null, picks: [] })}
+        stake={stake}
+        onStake={setStake}
+        onPracticeBuy={practiceBuy}
+        practiceBalance={walletOf(practice, YOU) ?? 0n}
+        faucet={<FaucetButton block />}
+        onPlaced={() => slipPool.refresh()}
+      />
+      {notice && (
+        <div className="toast" role="status">
+          {notice}
+        </div>
+      )}
+    </div>
   );
 }
 
-export function App() {
-  const [mode, setMode] = useState<Mode>("sim");
-  const [origin, setOrigin] = useState<Sim>(() => createDemoSim());
-  const [sim, setSim] = useState<Sim>(origin);
-  const [selection, setSelection] = useState<Selection>(() => ({ picks: ["yes", "yes", null, null] }));
-  const [stake, setStake] = useState("25");
-  const [message, setMessage] = useState<string | null>(null);
-  const [rpcUrl, setRpcUrl] = useState(DEFAULT_RPC);
-
-  const c = sim.cluster;
-  const legPrices = useMemo(() => marginals(sim), [sim]);
-  const set: OutcomeSet | null = hasPicks(selection) ? selectionSet(selection, c.numLegs, c.valid) : null;
-  const stakeNum = parseUsdc(stake);
-
-  const load = (next: Sim) => {
-    setOrigin(next);
-    setSim(next);
-    setSelection(emptySelection(next.cluster.numLegs));
-    setMessage(null);
+function liveView(m: Market, sim: Sim | null, now: number): GameView {
+  const prices = sim ? marginals(sim) : m.legs.map((l) => l.price);
+  const legs = sim?.legs ?? legsOf(m);
+  const phase = phaseOf(m, now);
+  return {
+    title: displayName(m),
+    category: m.category,
+    teams: teamsOf(m),
+    pill: <StatePill market={m} now={now} />,
+    when: phase === "upcoming" ? `Kickoff ${kickoffClock(m.closeTime)} · betting closes at kickoff` : `Kicked off ${kickoffClock(m.closeTime)}`,
+    legs,
+    prices,
+    open: canBet(m, now) && !!sim,
+    closedNote:
+      phase === "inplay"
+        ? "This game is in play, so betting is closed. The pool settles from the official result after the final whistle."
+        : phase === "final"
+          ? "This game is settled. Winning bets can be claimed from My bets."
+          : phase === "void"
+            ? "This pool was voided and every bet is refunded. Claim yours from My bets."
+            : sim
+              ? undefined
+              : "Loading the pool from devnet…",
+    facts: [
+      { k: "Pool", v: compactUsd(m.cash) },
+      { k: "Bets placed", v: String(m.trades) },
+      { k: "Picks", v: String(m.legs.length) },
+    ],
   };
+}
 
-  /** Reload the open cluster from the chain after a confirmed transaction, keeping the selection. */
-  const refreshLive = async () => {
-    if (sim.source !== "live") return;
-    try {
-      const next = await simFromLive(rpcUrl, sim.address);
-      setOrigin(next);
-      setSim(next);
-    } catch (e) {
-      setMessage(e instanceof Error ? e.message : String(e));
-    }
+function practiceView(sim: Sim): GameView {
+  const open = isOpen(sim);
+  return {
+    title: sim.title,
+    category: "Premier League",
+    teams: ["Wolves", "Arsenal"],
+    pill: <span className="pill soon">{sim.settlement ? "Practice · final" : open ? "Practice game" : "Practice · closed"}</span>,
+    when: "A simulated Premier League game with a 1,000 USDC practice wallet. Nothing is sent onchain.",
+    legs: sim.legs,
+    prices: marginals(sim),
+    open,
+    closedNote: sim.settlement ? "Settled. Restart from the practice controls to play again." : "Kickoff reached; betting is closed. Settle the game below.",
+    facts: [
+      { k: "Pool", v: compactUsd(sim.cluster.cash) },
+      { k: "Bets placed", v: String(sim.trades.length) },
+      { k: "Wallet", v: <Money v={walletOf(sim, YOU) ?? 0n} /> },
+    ],
   };
+}
 
-  const buy = (q: Quote) => {
-    if (!set) return;
-    const r = applyQuote(sim, YOU, set, "buy", q);
-    if (r.ok) {
-      setSim(r.sim);
-      setMessage(`Bought ${shares(q.shares)} shares of ${selectionLabel(selection, sim.legs, set, c.valid)} for ${usdc(q.total)} USDC.`);
-    } else setMessage(r.reason);
-  };
+function NavLink({ to, active, icon, children, badge, live }: { to: Route; active: boolean; icon: ReactNode; children: ReactNode; badge?: number; live?: boolean }) {
+  return (
+    <a className={`nav ${active ? "on" : ""}`} href={href(to)} aria-current={active ? "page" : undefined}>
+      {icon}
+      <span>{children}</span>
+      {badge ? <span className={`nav-badge ${live ? "live" : ""}`}>{badge}</span> : null}
+    </a>
+  );
+}
 
-  const sellAll = (s: OutcomeSet) => {
-    const r = cashOut(sim, YOU, s);
-    if (r.ok) {
-      setSim(r.sim);
-      setMessage(`Sold ${shares(-r.quote.shares)} shares for ${usdc(r.quote.total)} USDC.`);
-    } else setMessage(r.reason);
-  };
-
-  const importLink = (link: ComboLink): string | null => {
-    if (link.cluster !== sim.address) return `That link is for cluster ${shortAddr(link.cluster)}; this page shows ${shortAddr(sim.address)}.`;
-    setSelection(selectionFromSet(link.set, c.numLegs, c.valid));
-    if (link.amount) setStake(String(link.amount));
-    return null;
-  };
-
-  const wallet = walletOf(sim, YOU) ?? 0n;
-
+function Sidebar({ route, counts, open, onClose }: { route: Route; counts: { by: Record<string, number>; live: number }; open: boolean; onClose: () => void }) {
+  const is = (r: Route) => href(r) === href(route);
   return (
     <>
-      <header className="top">
-        <div className="brand">
-          <span className="logo" aria-hidden>
-            ◆
-          </span>
-          Predictorial
-        </div>
-        <div className="seg" role="tablist" aria-label="Data source">
-          <button type="button" role="tab" aria-selected={mode === "sim"} className={mode === "sim" ? "on" : ""} onClick={() => {
-            setMode("sim");
-            if (sim.source !== "sim") load(createDemoSim());
-          }}>
-            Simulation
-          </button>
-          <button type="button" role="tab" aria-selected={mode === "live"} className={mode === "live" ? "on" : ""} onClick={() => setMode("live")}>
-            Live
+      <div className={`scrim ${open ? "on" : ""}`} onClick={onClose} aria-hidden />
+      <nav className={`side ${open ? "open" : ""}`} aria-label="Main">
+        <div className="side-head">
+          <a className="brand" href="#/">
+            <Mark />
+            Predictorial
+          </a>
+          <button type="button" className="icon-btn side-close" onClick={onClose} aria-label="Close menu">
+            <IconX size={20} />
           </button>
         </div>
-        <div className="top-wallet">
-          <span className="muted">Demo wallet</span> <b>{usdc(wallet)}</b> <span className="muted">USDC</span>
+        <NavLink to={{ page: "home" }} active={is({ page: "home" })} icon={<IconFlame size={20} stroke={1.75} />}>
+          Top
+        </NavLink>
+        <NavLink to={{ page: "home", live: true }} active={is({ page: "home", live: true })} icon={<span className="dot live-dot" aria-hidden />} badge={counts.live} live>
+          In play
+        </NavLink>
+        <p className="side-label">Sports</p>
+        {CATEGORIES.map((c) => (
+          <NavLink key={c} to={{ page: "home", category: c }} active={is({ page: "home", category: c })} icon={<CategoryIcon category={c} size={20} />} badge={counts.by[c]}>
+            {c}
+          </NavLink>
+        ))}
+        <p className="side-label">You</p>
+        <NavLink to={{ page: "bets" }} active={route.page === "bets"} icon={<IconReceipt size={20} stroke={1.75} />}>
+          My bets
+        </NavLink>
+        <NavLink to={{ page: "practice" }} active={route.page === "practice"} icon={<IconDeviceGamepad2 size={20} stroke={1.75} />}>
+          Practice
+        </NavLink>
+        <NavLink to={{ page: "how" }} active={route.page === "how"} icon={<IconHelpCircle size={20} stroke={1.75} />}>
+          How it works
+        </NavLink>
+        <div className="side-foot">
+          <span className="devnet">Devnet beta</span>
+          <p>Test USDC only. Nothing here is real money.</p>
         </div>
-        <WalletButton />
-      </header>
-
-      <main className="page">
-        {mode === "live" && (
-          <Card title="Live clusters">
-            <LivePanel rpc={rpcUrl} onRpc={setRpcUrl} onLoad={load} />
-          </Card>
-        )}
-
-        <section className="card match">
-          <div className="match-head">
-            <div>
-              <h1>{sim.title}</h1>
-              <div className="muted">{sim.subtitle}</div>
-            </div>
-            <div className="match-meta">
-              <span className={`status ${sim.settlement ? "settled" : c.status === 1 ? "open" : ""}`}>{sim.settlement ? "settled" : c.statusName}</span>
-              <span className="muted small">
-                {c.numLegs} legs · {c.valid.count()} of {c.numStates} outcomes possible
-              </span>
-            </div>
-          </div>
-          <ClockBar
-            sim={sim}
-            onClock={(now) => setSim(setClock(sim, now))}
-            onCrowd={(n) => setSim(crowdFlow(sim, n))}
-            onReset={() => load(origin.source === "sim" ? createDemoSim(origin.lpDeposit) : origin)}
-          />
-        </section>
-
-        <div className="cols">
-          <div className="col">
-            <Card title="Market board" aside={<span className="muted small">single legs · Yes price</span>}>
-              <LegPicker legs={sim.legs} marginals={legPrices} selection={selection} onChange={setSelection} showTickers />
-            </Card>
-            <Card title="Make it a combo">
-              <ComboSlip
-                sim={sim}
-                selection={selection}
-                onSelection={setSelection}
-                stake={stake}
-                onStake={setStake}
-                onBuy={buy}
-                message={message}
-              />
-            </Card>
-            {mode === "live" && sim.source === "live" && (
-              <Card title="Onchain" aside={<span className="muted small">signed by your wallet</span>}>
-                <OnchainPanel
-                  rpcUrl={rpcUrl}
-                  clusterAddress={sim.address}
-                  set={set}
-                  comboLabel={set ? selectionLabel(selection, sim.legs, set, c.valid) : ""}
-                  stake={stakeNum}
-                  legNames={sim.legs.map((l) => l.name)}
-                  onConfirmed={() => void refreshLive()}
-                />
-              </Card>
-            )}
-            <Card title="Share">
-              <SharePanel sim={sim} set={set} stake={stakeNum !== null ? Number(stakeNum) / 1e6 : null} onImport={importLink} />
-            </Card>
-          </div>
-          <div className="col">
-            <Card title="Outcome map" aside={<span className="muted small">{c.numStates} joint outcomes</span>}>
-              <HeatMap sim={sim} selected={set} onPick={(w) => setSelection(selectionForState(w, c.numLegs))} />
-            </Card>
-            <Card title="Your positions">
-              <Positions sim={sim} onCashOut={sellAll} />
-            </Card>
-            <Card title="Resolve">
-              <SettlePanel key={sim.address + String(sim.settlement?.state ?? "")} sim={sim} onSettle={(w) => setSim(settle(sim, w))} />
-            </Card>
-          </div>
-        </div>
-
-        <div className="cols">
-          <Card title="Vault solvency">
-            <Solvency sim={sim} />
-          </Card>
-          <Card title="Liquidity providers">
-            <LpPanel sim={sim} onRestart={sim.source === "sim" ? (d) => load(createDemoSim(d)) : undefined} />
-          </Card>
-        </div>
-      </main>
-      <footer className="foot muted small">
-        Quotes use the SDK's mirror of the onchain fill: LMSR cost, 2.5% + size fee capped at 10%, exposure surcharge, 25% of depth per trade and a 35% exposure cap.
-      </footer>
+      </nav>
     </>
+  );
+}
+
+function TopBar({ query, onQuery, onMenu, route }: { query: string; onQuery: (q: string) => void; onMenu: () => void; route: Route }) {
+  const { account } = useDevnetAccount();
+  const { balance } = useUsdcBalance(account?.address);
+  return (
+    <header className="topbar">
+      <button type="button" className="icon-btn menu-btn" onClick={onMenu} aria-label="Open menu">
+        <IconMenu2 size={22} />
+      </button>
+      <a className="brand top-brand" href="#/" aria-label="Predictorial home">
+        <Mark />
+      </a>
+      <label className="search">
+        <IconSearch size={18} aria-hidden />
+        <input
+          type="search"
+          placeholder="Search games"
+          value={query}
+          onChange={(e) => {
+            onQuery(e.target.value);
+            if (route.page !== "home" && e.target.value) window.location.hash = "#/";
+          }}
+          aria-label="Search markets"
+        />
+      </label>
+      <div className="top-right">
+        <span className="devnet top-devnet" title="Solana devnet beta: bets use free test USDC, never real money">
+          Devnet
+        </span>
+        {account && (
+          <span className="balance" title="Test USDC on Solana devnet">
+            <IconCoins size={18} aria-hidden />
+            {balance === null ? "0.00" : usdc(balance)}
+            <small>USDC</small>
+          </span>
+        )}
+        {account && <FaucetButton compact />}
+        <WalletButton />
+      </div>
+    </header>
+  );
+}
+
+/** Hero call to action: connect first, then claim test USDC. */
+function BalanceCta() {
+  const { account } = useDevnetAccount();
+  const { balance } = useUsdcBalance(account?.address);
+  if (!account) return <WalletButton label="Connect wallet to start" />;
+  if (balance === null || balance < 5_000_000n) return <FaucetButton hero />;
+  return (
+    <a className="btn light" href="#/bets">
+      <IconReceipt size={18} aria-hidden />
+      My bets
+    </a>
+  );
+}
+
+function FaucetButton({ compact, hero, block }: { compact?: boolean; hero?: boolean; block?: boolean }) {
+  const { account } = useDevnetAccount();
+  const f = useFaucet();
+  if (!account) return null;
+  const text = f.status === "sending" ? "Sending…" : compact ? "Get test USDC" : `Get ${FAUCET_AMOUNT} test USDC`;
+  return (
+    <span className={`faucet ${block ? "block" : ""}`}>
+      <button
+        type="button"
+        className={`btn ${hero ? "light" : block ? "primary block" : "ghost small"}`}
+        disabled={f.status === "sending"}
+        onClick={() => void f.claim(account.address)}
+      >
+        <IconCoins size={18} aria-hidden />
+        {text}
+      </button>
+      {f.message && (
+        <span className={`faucet-msg ${f.status === "error" ? "warn" : "ok"}`} role="status">
+          {f.message}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** Brand mark: three picks joining into one bet. */
+function Mark() {
+  return (
+    <svg className="mark" width="30" height="30" viewBox="0 0 32 32" aria-hidden>
+      <defs>
+        <linearGradient id="mk" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#a58bff" />
+          <stop offset="1" stopColor="#6a2cf5" />
+        </linearGradient>
+      </defs>
+      <rect width="32" height="32" rx="9" fill="url(#mk)" />
+      <path d="M8 9.5h6.5M8 16h9M8 22.5h6.5" stroke="#fff" strokeOpacity=".55" strokeWidth="2.4" strokeLinecap="round" />
+      <path d="M14.5 9.5 21 16l-6.5 6.5M17 16h4" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+      <circle cx="23.5" cy="16" r="2.6" fill="#fff" />
+    </svg>
   );
 }

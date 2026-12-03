@@ -168,6 +168,12 @@ importers:
 
   app:
     dependencies:
+      '@fontsource-variable/big-shoulders-display':
+        specifier: 5.2.5
+        version: 5.2.5
+      '@fontsource-variable/manrope':
+        specifier: 5.2.8
+        version: 5.2.8
       '@predictorial/sdk':
         specifier: workspace:*
         version: link:../sdk
@@ -183,6 +189,9 @@ importers:
       '@solana/wallet-standard-features':
         specifier: 1.5.0
         version: 1.5.0
+      '@tabler/icons-react':
+        specifier: 3.36.1
+        version: 3.36.1(react@18.3.1)
       '@wallet-standard/react':
         specifier: 1.0.3
         version: 1.0.3(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -825,6 +834,12 @@ packages:
     cpu: [x64]
     os: [win32]
 
+  '@fontsource-variable/big-shoulders-display@5.2.5':
+    resolution: {integrity: sha512-ZH2w9u6018xbSf8vPZ42P/KxpQHfIsKnxSnMtLFgwui1zIS05vzlijAWRcaRQoY2pXu4Z3SVa88OANsmq6mkvA==}
+
+  '@fontsource-variable/manrope@5.2.8':
+    resolution: {integrity: sha512-nc9lOuCRz73UHnovDE2bwXUdghE2SEOc7Aii0qGe3CLyE03W1a7VnY5Z6euRiapiKbCkGS+eXbY3s/kvWeGeSw==}
+
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
 
@@ -1362,6 +1377,14 @@ packages:
   '@solana/wallet-standard-features@1.5.0':
     resolution: {integrity: sha512-gxlLaEfPAqbhd3LNkK0Ks2pbVvDm1SDGqBK/ynDQy13Gu+qiURLpRCfSPjbtrw5bmqQsZ6rS2YJHL31bY/Koag==}
     engines: {node: '>=22'}
+
+  '@tabler/icons-react@3.36.1':
+    resolution: {integrity: sha512-/8nOXeNeMoze9xY/QyEKG65wuvRhkT3q9aytaur6Gj8bYU2A98YVJyLc9MRmc5nVvpy+bRlrrwK/Ykr8WGyUWg==}
+    peerDependencies:
+      react: '>= 16'
+
+  '@tabler/icons@3.55.0':
+    resolution: {integrity: sha512-ngGMQcduaI9os/6YY7tcWaJamGBNSwZXdpPtfuqw+zV42//tb1JFMZNqJoFeXnLQU9EwHqX9UfR9vxUodNKZkg==}
 
   '@types/babel__core@7.20.5':
     resolution: {integrity: sha512-qoQprZvz5wQFJwMDqeseRXWv3rqMvhgpbXFfVyWhbx9X47POIA6i/+dXefEmZKoAgOaTdaIgNSMqMIU61yRyzA==}
@@ -2098,6 +2121,10 @@ snapshots:
   '@esbuild/win32-x64@0.28.2':
     optional: true
 
+  '@fontsource-variable/big-shoulders-display@5.2.5': {}
+
+  '@fontsource-variable/manrope@5.2.8': {}
+
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:
       '@jridgewell/sourcemap-codec': 1.6.0
@@ -2653,6 +2680,13 @@ snapshots:
     dependencies:
       '@wallet-standard/base': 1.1.1
       '@wallet-standard/features': 1.1.1
+
+  '@tabler/icons-react@3.36.1(react@18.3.1)':
+    dependencies:
+      '@tabler/icons': 3.55.0
+      react: 18.3.1
+
+  '@tabler/icons@3.55.0': {}
 
   '@types/babel__core@7.20.5':
     dependencies:

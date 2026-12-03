@@ -25,7 +25,7 @@ export function ClockBar({ sim, onClock, onCrowd, onReset }: ClockProps) {
           <div className="clock-time">{duration(left)}</div>
         </div>
         <div className="depth">
-          <div className="eyebrow">Depth b(t)</div>
+          <div className="eyebrow">Pool depth</div>
           <div>
             <b>{usdc(b)}</b> <span className="muted">of {usdc(c.b0)} ({pct(ratio, 0)})</span>
           </div>

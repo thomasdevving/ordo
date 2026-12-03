@@ -1,0 +1,160 @@
+import { useState, type ReactNode } from "react";
+import { IconChevronDown, IconChevronUp } from "@tabler/icons-react";
+import { CATEGORIES, matchesQuery, phaseOf, type Market } from "../data/markets";
+import type { Pick } from "../sim/combo";
+import { CategoryIcon } from "./bits";
+import { featuredMarket, Hero } from "./Hero";
+import { MatchCard } from "./MatchCard";
+
+interface Props {
+  markets: Market[] | null;
+  error: string | null;
+  now: number;
+  query: string;
+  category?: string;
+  live?: boolean;
+  slip: { address: string | null; picks: Pick[] };
+  onPick: (m: Market, leg: number) => void;
+  onBetCombo: (m: Market, picks: Pick[]) => void;
+  balanceCta: ReactNode;
+}
+
+export function Home({ markets, error, now, query, category, live, slip, onPick, onBetCombo, balanceCta }: Props) {
+  if (error && !markets) return <Empty title="Markets didn't load">{error} The list retries every 30 seconds.</Empty>;
+  if (!markets) return <SkeletonGrid />;
+
+  const picksFor = (m: Market) => (slip.address === m.address ? slip.picks : null);
+  const card = (m: Market) => <MatchCard key={m.address} market={m} now={now} picks={picksFor(m)} onPick={onPick} />;
+  const visible = markets.filter((m) => matchesQuery(m, query) && (!category || m.category === category));
+
+  if (query.trim())
+    return (
+      <Section title={`Results for “${query.trim()}”`} count={visible.length}>
+        {visible.length ? <div className="grid">{visible.map(card)}</div> : <Empty title="No markets match">Try a team, a league or a pick like “over”.</Empty>}
+      </Section>
+    );
+
+  const upcoming = visible.filter((m) => phaseOf(m, now) === "upcoming");
+  const inplay = visible.filter((m) => phaseOf(m, now) === "inplay");
+  const finished = visible.filter((m) => ["final", "void"].includes(phaseOf(m, now)));
+  const isGame = (m: Market) => m.closeTime - now < 8 * 86400;
+  const games = upcoming.filter(isGame);
+  const longer = upcoming.filter((m) => !isGame(m));
+
+  if (live)
+    return (
+      <Section title="In play" count={inplay.length} live>
+        {inplay.length ? (
+          <>
+            <p className="section-note">Betting closes at kickoff. These pools settle from the official results once the games end.</p>
+            <div className="grid">{inplay.map(card)}</div>
+          </>
+        ) : (
+          <Empty title="Nothing in play right now">Games show up here from kickoff until they settle.</Empty>
+        )}
+      </Section>
+    );
+
+  return (
+    <>
+      {!category && <Hero market={featuredMarket(markets, now)} now={now} onBet={onBetCombo} balanceCta={balanceCta} />}
+      {category && (
+        <h1 className="page-title">
+          <CategoryIcon category={category} size={28} />
+          {category}
+        </h1>
+      )}
+      <Section title={category ? "Upcoming" : "Starting soon"} count={games.length}>
+        {games.length ? (
+          <Collapsible items={games.map(card)} limit={category ? 99 : 6} />
+        ) : (
+          <Empty title="No games open right now">New games open automatically about three days before kickoff.</Empty>
+        )}
+      </Section>
+      {inplay.length > 0 && (
+        <Section title="In play" count={inplay.length} live>
+          <Collapsible items={inplay.map(card)} limit={3} />
+        </Section>
+      )}
+      {longer.length > 0 && (
+        <Section title="Futures and long-range">
+          <div className="grid">{longer.map(card)}</div>
+        </Section>
+      )}
+      {finished.length > 0 && (
+        <Section title="Settled" count={finished.length}>
+          <Collapsible items={finished.map(card)} limit={3} />
+        </Section>
+      )}
+      {!category && <Leagues markets={markets} now={now} />}
+    </>
+  );
+}
+
+function Section({ title, count, live, children }: { title: string; count?: number; live?: boolean; children: ReactNode }) {
+  return (
+    <section className="section">
+      <h2 className="section-title">
+        {live && <span className="dot live-dot" aria-hidden />}
+        {title}
+        {count !== undefined && <span className="count">{count}</span>}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+function Collapsible({ items, limit }: { items: ReactNode[]; limit: number }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? items : items.slice(0, limit);
+  return (
+    <>
+      <div className="grid">{shown}</div>
+      {items.length > limit && (
+        <button type="button" className="btn view-all" onClick={() => setAll(!all)}>
+          {all ? "Show fewer" : `View all ${items.length}`}
+          {all ? <IconChevronUp size={18} aria-hidden /> : <IconChevronDown size={18} aria-hidden />}
+        </button>
+      )}
+    </>
+  );
+}
+
+function Leagues({ markets, now }: { markets: Market[]; now: number }) {
+  return (
+    <section className="section leagues-section">
+      <h2 className="section-title">Leagues</h2>
+      <div className="leagues">
+        {CATEGORIES.map((c) => {
+          const n = markets.filter((m) => m.category === c && phaseOf(m, now) === "upcoming").length;
+          return (
+            <a key={c} className="league" href={`#/sport/${encodeURIComponent(c)}`}>
+              <CategoryIcon category={c} size={26} />
+              <span>{c}</span>
+              {n > 0 && <small>{n}</small>}
+            </a>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+export function Empty({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="empty">
+      <b>{title}</b>
+      <p>{children}</p>
+    </div>
+  );
+}
+
+function SkeletonGrid() {
+  return (
+    <div className="grid" aria-busy="true" aria-label="Loading markets">
+      {Array.from({ length: 6 }, (_, i) => (
+        <div key={i} className="mcard skeleton-card" />
+      ))}
+    </div>
+  );
+}

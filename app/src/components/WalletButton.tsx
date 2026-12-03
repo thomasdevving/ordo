@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useSelectedWalletAccount } from "@solana/react";
 import { useConnect, useDisconnect, type UiWallet } from "@wallet-standard/react";
+import { IconLogout, IconWallet } from "@tabler/icons-react";
 import { shortAddr } from "../format";
 
 function ConnectOption({ wallet, onDone }: { wallet: UiWallet; onDone: () => void }) {
@@ -11,7 +12,7 @@ function ConnectOption({ wallet, onDone }: { wallet: UiWallet; onDone: () => voi
     <li>
       <button
         type="button"
-        className="ghost wallet-option"
+        className="wallet-option"
         disabled={isConnecting}
         onClick={async () => {
           setError(null);
@@ -29,7 +30,7 @@ function ConnectOption({ wallet, onDone }: { wallet: UiWallet; onDone: () => voi
         {wallet.icon && <img src={wallet.icon} alt="" width={18} height={18} />}
         {isConnecting ? `Connecting ${wallet.name}…` : wallet.name}
       </button>
-      {error && <span className="hint warn">{error}</span>}
+      {error && <span className="note warn">{error}</span>}
     </li>
   );
 }
@@ -40,20 +41,22 @@ function Disconnect({ wallet }: { wallet: UiWallet }) {
   return (
     <button
       type="button"
-      className="ghost"
+      className="icon-btn"
+      aria-label="Disconnect wallet"
+      title="Disconnect"
       disabled={isDisconnecting}
       onClick={async () => {
         await disconnect().catch(() => undefined);
         setSelected(undefined);
       }}
     >
-      Disconnect
+      <IconLogout size={18} />
     </button>
   );
 }
 
 /** Header control: lists Wallet Standard wallets, shows the connected account. */
-export function WalletButton() {
+export function WalletButton({ label = "Connect wallet", block = false }: { label?: string; block?: boolean }) {
   const [selected, , wallets] = useSelectedWalletAccount();
   const [open, setOpen] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
@@ -76,19 +79,29 @@ export function WalletButton() {
   if (selected) {
     return (
       <div className="wallet-connected">
-        <code title={selected.address}>{shortAddr(selected.address)}</code>
+        <span className="wallet-addr" title={selected.address}>
+          <IconWallet size={16} aria-hidden />
+          {shortAddr(selected.address)}
+        </span>
         {owner && <Disconnect wallet={owner} />}
       </div>
     );
   }
   return (
-    <div className="wallet-menu" ref={menu}>
-      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-        Connect wallet
+    <div className={`wallet-menu ${block ? "block" : ""}`} ref={menu}>
+      <button type="button" className={`btn ${block ? "primary block" : "light"}`} onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+        <IconWallet size={18} aria-hidden />
+        {label === "Connect wallet" ? (
+          <span>
+            Connect<span className="hide-sm"> wallet</span>
+          </span>
+        ) : (
+          label
+        )}
       </button>
       {open && (
         <ul className="wallet-list">
-          {wallets.length === 0 && <li className="muted small">No Solana wallet found. Install one that supports Wallet Standard.</li>}
+          {wallets.length === 0 && <li className="wallet-none">No Solana wallet found. Install Phantom, Solflare or Backpack, then reload.</li>}
           {wallets.map((w) => (
             <ConnectOption key={w.name} wallet={w} onDone={() => setOpen(false)} />
           ))}

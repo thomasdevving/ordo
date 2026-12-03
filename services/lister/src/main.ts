@@ -4,14 +4,17 @@
 //   lister run --keypair services.json [--leagues NBA,NFL,NHL,EPL,UCL] [--per-league 3]
 //              [--horizon-hours 72] [--deposit 2000] [--interval 900] [--results-interval 120] [--once]
 //   lister plan [--leagues ...]                      print what would be listed, touch nothing
+//   With PORT set (Railway sets it when the service has a domain), `run` also serves the test USDC
+//   faucet: POST /faucet {"address"} (see src/faucet.ts). FAUCET_MINT overrides the beta USDC mint.
 //   lister futures --keypair services.json [--deposit 10000] [--close 2027-01-09T18:00:00Z] [--dry-run]
 //
 // RPC_URL / WS_URL point at devnet; MAINNET_RPC_URL is read for DFlow futures.
-import { createSolanaRpc } from "@solana/kit";
+import { address, createSolanaRpc } from "@solana/kit";
 import { fetchAllLegs, LEAGUES, type League } from "@predictorial/sdk";
 import { arg, connect, every, flag, loadSigner, log } from "@predictorial/service-common";
 import { createPool, postResult, reclaimLiquidity, type Ctx } from "./chain";
 import { openDflowMarkets } from "./dflow";
+import { DEFAULT_FAUCET, startFaucet } from "./faucet";
 import * as kalshi from "./kalshi";
 import { CLOSE_MARGIN, planNflRace, planPointsGame, planSoccerGame, siblings, type PoolPlan } from "./plan";
 
@@ -60,6 +63,10 @@ if (cmd === "plan") {
   const ctx: Ctx = { conn: connect(), operator: await loadSigner(arg("keypair")!) };
   const deposit = usd(arg("deposit", "2000")!);
   const once = flag("once");
+  if (process.env.PORT && !once) {
+    const mint = address(process.env.FAUCET_MINT ?? "6w9qAX6stRSris9znvsyfSsCxM6iWvtzcCyZqgiiyckU");
+    startFaucet(ctx.conn, ctx.operator, { ...DEFAULT_FAUCET, mint }, Number(process.env.PORT));
+  }
 
   const discover = async () => {
     for (const plan of await upcomingPlans(leagues, perLeague, horizon)) {
