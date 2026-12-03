@@ -10,3 +10,4 @@ export * from "./math";
 export * from "./outcome";
 export * from "./pda";
 export * from "./prior";
+export * as mirror from "./mirror";
