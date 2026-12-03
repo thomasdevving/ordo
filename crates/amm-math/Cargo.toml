@@ -1,0 +1,12 @@
+[package]
+name = "amm-math"
+version = "0.1.0"
+description = "Fixed-point exp/ln and LMSR pricing for the combo AMM"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+
+[dev-dependencies]
+proptest = "1.9.0"
