@@ -1,0 +1,413 @@
+{
+  "address": "6wGrPDQSWTPToFXg4fTUTqbbyoQM7J8cojmroqMFoZYk",
+  "metadata": {
+    "name": "ledger_mirror",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "Devnet mirror of DFlow market ledgers, written by a trusted relayer for the play-money beta"
+  },
+  "instructions": [
+    {
+      "name": "create_mirror",
+      "docs": [
+        "Create the 568-byte mirror of `source` (a mainnet DFlow ledger address)."
+      ],
+      "discriminator": [
+        40,
+        22,
+        37,
+        221,
+        211,
+        169,
+        168,
+        163
+      ],
+      "accounts": [
+        {
+          "name": "relayer",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  105,
+                  114,
+                  114,
+                  111,
+                  114,
+                  45,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "mirror",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  101,
+                  100,
+                  103,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "source"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "source",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
+      "name": "init_mirror_config",
+      "discriminator": [
+        246,
+        200,
+        220,
+        224,
+        104,
+        127,
+        165,
+        221
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  105,
+                  114,
+                  114,
+                  111,
+                  114,
+                  45,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "program",
+          "address": "6wGrPDQSWTPToFXg4fTUTqbbyoQM7J8cojmroqMFoZYk"
+        },
+        {
+          "name": "program_data"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "relayer",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
+      "name": "set_relayer",
+      "discriminator": [
+        23,
+        243,
+        33,
+        88,
+        110,
+        84,
+        196,
+        37
+      ],
+      "accounts": [
+        {
+          "name": "relayer",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  105,
+                  114,
+                  114,
+                  111,
+                  114,
+                  45,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "relayer",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
+      "name": "write_mirror",
+      "docs": [
+        "Overwrite bytes of a mirror with what the relayer read from mainnet."
+      ],
+      "discriminator": [
+        41,
+        217,
+        85,
+        156,
+        89,
+        98,
+        63,
+        3
+      ],
+      "accounts": [
+        {
+          "name": "relayer",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  105,
+                  114,
+                  114,
+                  111,
+                  114,
+                  45,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "mirror",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  101,
+                  100,
+                  103,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "source"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "source",
+          "type": "pubkey"
+        },
+        {
+          "name": "offset",
+          "type": "u16"
+        },
+        {
+          "name": "bytes",
+          "type": "bytes"
+        }
+      ]
+    }
+  ],
+  "accounts": [
+    {
+      "name": "MirrorConfig",
+      "discriminator": [
+        46,
+        7,
+        31,
+        231,
+        141,
+        206,
+        157,
+        21
+      ]
+    }
+  ],
+  "events": [
+    {
+      "name": "MirrorCreated",
+      "discriminator": [
+        183,
+        87,
+        252,
+        165,
+        75,
+        253,
+        180,
+        9
+      ]
+    },
+    {
+      "name": "MirrorWritten",
+      "discriminator": [
+        162,
+        199,
+        162,
+        118,
+        231,
+        88,
+        172,
+        255
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "Unauthorized",
+      "msg": "Only the relayer may do this"
+    },
+    {
+      "code": 6001,
+      "name": "OutOfBounds",
+      "msg": "Write goes past the end of the ledger"
+    },
+    {
+      "code": 6002,
+      "name": "NotAMirror",
+      "msg": "Account is not a ledger mirror"
+    }
+  ],
+  "types": [
+    {
+      "name": "MirrorConfig",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "relayer",
+            "type": "pubkey"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "MirrorCreated",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "source",
+            "type": "pubkey"
+          },
+          {
+            "name": "mirror",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "MirrorWritten",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "source",
+            "type": "pubkey"
+          },
+          {
+            "name": "offset",
+            "type": "u16"
+          },
+          {
+            "name": "len",
+            "type": "u16"
+          }
+        ]
+      }
+    }
+  ]
+}

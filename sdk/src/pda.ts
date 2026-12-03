@@ -1,0 +1,33 @@
+import { getAddressEncoder, getProgramDerivedAddress, type Address } from "@solana/kit";
+import { BPF_LOADER_UPGRADEABLE_ID, LEDGER_MIRROR_PROGRAM_ID, PROGRAM_ID, SEEDS } from "./constants";
+import type { OutcomeSet } from "./outcome";
+
+const enc = getAddressEncoder();
+const text = (s: string) => new TextEncoder().encode(s);
+const u64le = (v: bigint) => {
+  const b = new Uint8Array(8);
+  new DataView(b.buffer).setBigUint64(0, v, true);
+  return b;
+};
+
+async function pda(seeds: Uint8Array[], program: Address = PROGRAM_ID): Promise<Address> {
+  const [a] = await getProgramDerivedAddress({ programAddress: program, seeds });
+  return a;
+}
+
+export const configAddress = () => pda([text(SEEDS.config)]);
+export const legAddress = (ledger: Address) => pda([text(SEEDS.leg), enc.encode(ledger) as Uint8Array]);
+export const clusterAddress = (creator: Address, id: bigint) =>
+  pda([text(SEEDS.cluster), enc.encode(creator) as Uint8Array, u64le(id)]);
+export const vaultAddress = (cluster: Address) => pda([text(SEEDS.vault), enc.encode(cluster) as Uint8Array]);
+export const lpAddress = (cluster: Address, owner: Address) =>
+  pda([text(SEEDS.lp), enc.encode(cluster) as Uint8Array, enc.encode(owner) as Uint8Array]);
+export const positionAddress = (cluster: Address, owner: Address, set: OutcomeSet) =>
+  pda([text(SEEDS.position), enc.encode(cluster) as Uint8Array, enc.encode(owner) as Uint8Array, set.hash()]);
+export const programDataAddress = (program: Address = PROGRAM_ID) =>
+  pda([enc.encode(program) as Uint8Array], BPF_LOADER_UPGRADEABLE_ID);
+
+/** Devnet mirror of a mainnet DFlow ledger. */
+export const mirrorLedgerAddress = (source: Address) =>
+  pda([text("ledger"), enc.encode(source) as Uint8Array], LEDGER_MIRROR_PROGRAM_ID);
+export const mirrorConfigAddress = () => pda([text("mirror-config")], LEDGER_MIRROR_PROGRAM_ID);

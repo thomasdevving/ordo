@@ -1,0 +1,76 @@
+import { address, type Address } from "@solana/kit";
+import idl from "./idl/combo_amm.json";
+
+export const PROGRAM_ID: Address = address(idl.address);
+export const LEDGER_MIRROR_PROGRAM_ID: Address = address("6wGrPDQSWTPToFXg4fTUTqbbyoQM7J8cojmroqMFoZYk");
+export const DFLOW_PROGRAM_ID: Address = address("pReDicTmksnPfkfiz33ndSbde2dY43KYPg4U2dbvHvb");
+export const TOKEN_PROGRAM_ID: Address = address("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
+export const SYSTEM_PROGRAM_ID: Address = address("11111111111111111111111111111111");
+export const BPF_LOADER_UPGRADEABLE_ID: Address = address("BPFLoaderUpgradeab1e11111111111111111111111");
+
+export const USDC_DECIMALS = 6;
+export const USDC = 1_000_000n;
+export const MAX_LEGS = 8;
+export const MAX_STATES = 256;
+export const RESOLVE_GRACE_SECONDS = 14 * 24 * 60 * 60;
+/** Prices and base vectors are fixed point summing to 2^63. */
+export const PRICE_ONE = 1n << 63n;
+
+export const SEEDS = {
+  config: "config",
+  leg: "leg",
+  cluster: "cluster",
+  vault: "vault",
+  lp: "lp",
+  position: "pos",
+} as const;
+
+export const ClusterStatus = {
+  Funding: 0,
+  Open: 1,
+  Closed: 2,
+  Settled: 3,
+  Voided: 4,
+} as const;
+export type ClusterStatus = (typeof ClusterStatus)[keyof typeof ClusterStatus];
+
+export const VoidReason = {
+  Timeout: 0,
+  ScalarOrUnknown: 1,
+  Layout: 2,
+  ImpossibleState: 3,
+  NeverOpened: 4,
+} as const;
+
+export const STATUS_NAMES = ["funding", "open", "closed", "settled", "voided"] as const;
+
+export interface ClusterParams {
+  baseFeeBps: number;
+  sizeFeeBps: number;
+  feeCapBps: number;
+  surchargeMaxBps: number;
+  surchargeStartBps: number;
+  exposureLimitBps: number;
+  maxTradeBBps: number;
+  betaMinBps: number;
+  depthMult: number;
+  maxBaseMoveBps: number;
+  pMinPpm: number;
+  minTrade: bigint;
+}
+
+/** Values chosen by the v0.3 back-test. */
+export const DEFAULT_PARAMS: ClusterParams = {
+  baseFeeBps: 250,
+  sizeFeeBps: 500,
+  feeCapBps: 1000,
+  surchargeMaxBps: 250,
+  surchargeStartBps: 5000,
+  exposureLimitBps: 3500,
+  maxTradeBBps: 2500,
+  betaMinBps: 3500,
+  depthMult: 6,
+  maxBaseMoveBps: 2000,
+  pMinPpm: 1000,
+  minTrade: USDC,
+};

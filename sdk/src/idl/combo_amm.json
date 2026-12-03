@@ -1,0 +1,1883 @@
+{
+  "address": "3mM5F89kY5tUsziz8gDmAro3JVPH6e1UA1xSdkxMBpPD",
+  "metadata": {
+    "name": "combo_amm",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "Combinatorial prediction AMM over Kalshi markets settled from DFlow ledgers"
+  },
+  "instructions": [
+    {
+      "name": "claim",
+      "discriminator": [
+        62,
+        198,
+        214,
+        193,
+        213,
+        159,
+        108,
+        210
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "position"
+          ]
+        },
+        {
+          "name": "cluster",
+          "writable": true
+        },
+        {
+          "name": "position",
+          "writable": true
+        },
+        {
+          "name": "vault",
+          "writable": true
+        },
+        {
+          "name": "owner_token",
+          "writable": true
+        },
+        {
+          "name": "mint"
+        },
+        {
+          "name": "token_program"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "close_cluster",
+      "discriminator": [
+        31,
+        116,
+        68,
+        253,
+        24,
+        34,
+        43,
+        115
+      ],
+      "accounts": [
+        {
+          "name": "cluster",
+          "writable": true
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "create_cluster",
+      "discriminator": [
+        175,
+        229,
+        0,
+        118,
+        240,
+        195,
+        91,
+        130
+      ],
+      "accounts": [
+        {
+          "name": "creator",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "cluster",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  108,
+                  117,
+                  115,
+                  116,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "creator"
+              },
+              {
+                "kind": "arg",
+                "path": "args.id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "cluster"
+              }
+            ]
+          }
+        },
+        {
+          "name": "mint"
+        },
+        {
+          "name": "token_program"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "CreateClusterArgs"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "deposit_liquidity",
+      "discriminator": [
+        245,
+        99,
+        59,
+        25,
+        151,
+        71,
+        233,
+        249
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "cluster",
+          "writable": true
+        },
+        {
+          "name": "lp_position",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  112
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "cluster"
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              }
+            ]
+          }
+        },
+        {
+          "name": "vault",
+          "writable": true
+        },
+        {
+          "name": "owner_token",
+          "writable": true
+        },
+        {
+          "name": "mint"
+        },
+        {
+          "name": "token_program"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "init_config",
+      "discriminator": [
+        23,
+        235,
+        115,
+        232,
+        168,
+        96,
+        1,
+        231
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "treasury"
+        },
+        {
+          "name": "program",
+          "address": "3mM5F89kY5tUsziz8gDmAro3JVPH6e1UA1xSdkxMBpPD"
+        },
+        {
+          "name": "program_data"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "InitConfigArgs"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "open_cluster",
+      "discriminator": [
+        85,
+        145,
+        224,
+        87,
+        165,
+        20,
+        52,
+        190
+      ],
+      "accounts": [
+        {
+          "name": "creator",
+          "signer": true
+        },
+        {
+          "name": "cluster",
+          "writable": true
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "register_leg",
+      "discriminator": [
+        44,
+        2,
+        55,
+        128,
+        30,
+        169,
+        179,
+        30
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "leg",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  101,
+                  103
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "ledger"
+              }
+            ]
+          }
+        },
+        {
+          "name": "ledger"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "RegisterLegArgs"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "resolve_cluster",
+      "discriminator": [
+        95,
+        135,
+        117,
+        77,
+        128,
+        201,
+        229,
+        121
+      ],
+      "accounts": [
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "cluster",
+          "writable": true
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "trade",
+      "discriminator": [
+        178,
+        144,
+        26,
+        216,
+        241,
+        187,
+        206,
+        130
+      ],
+      "accounts": [
+        {
+          "name": "trader",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "cluster",
+          "writable": true
+        },
+        {
+          "name": "position",
+          "writable": true
+        },
+        {
+          "name": "vault",
+          "writable": true
+        },
+        {
+          "name": "trader_token",
+          "writable": true
+        },
+        {
+          "name": "treasury",
+          "writable": true
+        },
+        {
+          "name": "integrator_token",
+          "docs": [
+            "Token account of the app that routed this trade, if any."
+          ],
+          "writable": true,
+          "optional": true
+        },
+        {
+          "name": "mint"
+        },
+        {
+          "name": "token_program"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "TradeArgs"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "update_base",
+      "discriminator": [
+        3,
+        37,
+        215,
+        174,
+        214,
+        47,
+        61,
+        18
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "signer": true
+        },
+        {
+          "name": "cluster",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "offset",
+          "type": "u16"
+        },
+        {
+          "name": "values",
+          "type": {
+            "vec": "u64"
+          }
+        }
+      ]
+    },
+    {
+      "name": "void_cluster",
+      "discriminator": [
+        55,
+        98,
+        96,
+        255,
+        203,
+        123,
+        193,
+        145
+      ],
+      "accounts": [
+        {
+          "name": "cluster",
+          "writable": true
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "withdraw_lp",
+      "discriminator": [
+        225,
+        221,
+        45,
+        211,
+        49,
+        60,
+        51,
+        163
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "lp_position"
+          ]
+        },
+        {
+          "name": "cluster",
+          "writable": true
+        },
+        {
+          "name": "lp_position",
+          "writable": true
+        },
+        {
+          "name": "vault",
+          "writable": true
+        },
+        {
+          "name": "owner_token",
+          "writable": true
+        },
+        {
+          "name": "mint"
+        },
+        {
+          "name": "token_program"
+        }
+      ],
+      "args": []
+    }
+  ],
+  "accounts": [
+    {
+      "name": "Cluster",
+      "discriminator": [
+        236,
+        225,
+        118,
+        228,
+        173,
+        106,
+        18,
+        60
+      ]
+    },
+    {
+      "name": "Config",
+      "discriminator": [
+        155,
+        12,
+        170,
+        224,
+        30,
+        250,
+        204,
+        130
+      ]
+    },
+    {
+      "name": "Leg",
+      "discriminator": [
+        122,
+        171,
+        35,
+        39,
+        138,
+        18,
+        32,
+        45
+      ]
+    },
+    {
+      "name": "LpPosition",
+      "discriminator": [
+        105,
+        241,
+        37,
+        200,
+        224,
+        2,
+        252,
+        90
+      ]
+    },
+    {
+      "name": "Position",
+      "discriminator": [
+        170,
+        188,
+        143,
+        228,
+        122,
+        64,
+        247,
+        208
+      ]
+    }
+  ],
+  "events": [
+    {
+      "name": "BaseUpdated",
+      "discriminator": [
+        42,
+        199,
+        153,
+        225,
+        131,
+        8,
+        20,
+        169
+      ]
+    },
+    {
+      "name": "Claimed",
+      "discriminator": [
+        217,
+        192,
+        123,
+        72,
+        108,
+        150,
+        248,
+        33
+      ]
+    },
+    {
+      "name": "ClusterClosed",
+      "discriminator": [
+        94,
+        250,
+        137,
+        92,
+        61,
+        46,
+        109,
+        170
+      ]
+    },
+    {
+      "name": "ClusterCreated",
+      "discriminator": [
+        213,
+        61,
+        198,
+        189,
+        196,
+        236,
+        60,
+        53
+      ]
+    },
+    {
+      "name": "ClusterOpened",
+      "discriminator": [
+        28,
+        67,
+        234,
+        225,
+        207,
+        143,
+        46,
+        139
+      ]
+    },
+    {
+      "name": "ClusterSettled",
+      "discriminator": [
+        198,
+        41,
+        56,
+        13,
+        171,
+        206,
+        210,
+        125
+      ]
+    },
+    {
+      "name": "ClusterVoided",
+      "discriminator": [
+        113,
+        202,
+        4,
+        59,
+        233,
+        156,
+        81,
+        255
+      ]
+    },
+    {
+      "name": "LiquidityDeposited",
+      "discriminator": [
+        218,
+        155,
+        74,
+        193,
+        59,
+        66,
+        94,
+        122
+      ]
+    },
+    {
+      "name": "LiquidityWithdrawn",
+      "discriminator": [
+        240,
+        120,
+        73,
+        139,
+        154,
+        31,
+        218,
+        68
+      ]
+    },
+    {
+      "name": "Traded",
+      "discriminator": [
+        225,
+        202,
+        73,
+        175,
+        147,
+        43,
+        160,
+        150
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "Unauthorized",
+      "msg": "Signer is not allowed to do this"
+    },
+    {
+      "code": 6001,
+      "name": "InvalidParameters",
+      "msg": "Invalid parameters"
+    },
+    {
+      "code": 6002,
+      "name": "InvalidLegCount",
+      "msg": "Cluster must have between 1 and 8 legs"
+    },
+    {
+      "code": 6003,
+      "name": "LegMismatch",
+      "msg": "Leg account does not match the cluster"
+    },
+    {
+      "code": 6004,
+      "name": "LedgerLayout",
+      "msg": "Ledger account failed the DFlow layout checks"
+    },
+    {
+      "code": 6005,
+      "name": "LedgerMismatch",
+      "msg": "Ledger account is not the one registered for this leg"
+    },
+    {
+      "code": 6006,
+      "name": "LedgerAlreadySettled",
+      "msg": "Ledger already holds a result"
+    },
+    {
+      "code": 6007,
+      "name": "InvalidPrior",
+      "msg": "Prior must sum to one, give every valid state at least p_min and invalid states zero"
+    },
+    {
+      "code": 6008,
+      "name": "BaseMoveTooLarge",
+      "msg": "Base update moves a state further than allowed"
+    },
+    {
+      "code": 6009,
+      "name": "WrongStatus",
+      "msg": "Cluster is not in the required stage"
+    },
+    {
+      "code": 6010,
+      "name": "TradingClosed",
+      "msg": "Trading is closed for this cluster"
+    },
+    {
+      "code": 6011,
+      "name": "TooEarly",
+      "msg": "Close time has not been reached"
+    },
+    {
+      "code": 6012,
+      "name": "InvalidOutcomeSet",
+      "msg": "Outcome set must contain a valid state, leave one out, and only use valid states"
+    },
+    {
+      "code": 6013,
+      "name": "OutcomeHashMismatch",
+      "msg": "Outcome set hash does not match"
+    },
+    {
+      "code": 6014,
+      "name": "TradeTooSmall",
+      "msg": "Trade is below the minimum size"
+    },
+    {
+      "code": 6015,
+      "name": "ExposureLimit",
+      "msg": "Vault already owes the exposure limit on this outcome"
+    },
+    {
+      "code": 6016,
+      "name": "SlippageExceeded",
+      "msg": "Price moved past the slippage limit"
+    },
+    {
+      "code": 6017,
+      "name": "NothingToSell",
+      "msg": "Position has no shares to sell"
+    },
+    {
+      "code": 6018,
+      "name": "Insolvent",
+      "msg": "Trade would leave the vault unable to pay"
+    },
+    {
+      "code": 6019,
+      "name": "NotResolved",
+      "msg": "Not every leg has a result yet"
+    },
+    {
+      "code": 6020,
+      "name": "NothingToClaim",
+      "msg": "Nothing to claim"
+    },
+    {
+      "code": 6021,
+      "name": "MathOverflow",
+      "msg": "Arithmetic overflow"
+    },
+    {
+      "code": 6022,
+      "name": "BadTokenAccount",
+      "msg": "Token account has the wrong mint or owner"
+    },
+    {
+      "code": 6023,
+      "name": "NoLiquidity",
+      "msg": "Vault has no liquidity"
+    }
+  ],
+  "types": [
+    {
+      "name": "BaseUpdated",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "cluster",
+            "type": "pubkey"
+          },
+          {
+            "name": "offset",
+            "type": "u16"
+          },
+          {
+            "name": "len",
+            "type": "u16"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Claimed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "cluster",
+            "type": "pubkey"
+          },
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "position",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Cluster",
+      "docs": [
+        "One cluster of up to 8 legs. Holds the base and liability vectors for all",
+        "256 states, so it is zero-copy (about 6.7 KB)."
+      ],
+      "serialization": "bytemuck",
+      "repr": {
+        "kind": "c"
+      },
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "creator",
+            "type": "pubkey"
+          },
+          {
+            "name": "keeper",
+            "type": "pubkey"
+          },
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "vault",
+            "type": "pubkey"
+          },
+          {
+            "name": "legs",
+            "type": {
+              "array": [
+                "pubkey",
+                8
+              ]
+            }
+          },
+          {
+            "name": "id",
+            "type": "u64"
+          },
+          {
+            "name": "valid",
+            "docs": [
+              "Valid-state bitmap. Invalid states never trade and void the cluster if realized."
+            ],
+            "type": {
+              "array": [
+                "u64",
+                4
+              ]
+            }
+          },
+          {
+            "name": "base",
+            "docs": [
+              "Market joint distribution, fixed point summing to about 2^63."
+            ],
+            "type": {
+              "array": [
+                "u64",
+                256
+              ]
+            }
+          },
+          {
+            "name": "liability",
+            "docs": [
+              "Shares the vault owes in each state."
+            ],
+            "type": {
+              "array": [
+                "i64",
+                256
+              ]
+            }
+          },
+          {
+            "name": "lean",
+            "docs": [
+              "Pricing tilt per state in Q40 natural-log units; each trade of x",
+              "shares adds x / b(t) to the states it covers."
+            ],
+            "type": {
+              "array": [
+                "i64",
+                256
+              ]
+            }
+          },
+          {
+            "name": "b0",
+            "type": "u64"
+          },
+          {
+            "name": "open_time",
+            "type": "i64"
+          },
+          {
+            "name": "close_time",
+            "type": "i64"
+          },
+          {
+            "name": "resolved_at",
+            "type": "i64"
+          },
+          {
+            "name": "cash",
+            "docs": [
+              "LP deposits + net trade payments + the vault's fee share."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "protocol_fees",
+            "type": "u64"
+          },
+          {
+            "name": "integrator_fees",
+            "type": "u64"
+          },
+          {
+            "name": "total_lp_shares",
+            "type": "u64"
+          },
+          {
+            "name": "lp_shares_outstanding",
+            "docs": [
+              "LP shares not yet withdrawn after settlement or void."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "lp_payout_pool",
+            "docs": [
+              "What remaining LPs share after settlement or void."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "refund_liability",
+            "docs": [
+              "Sum over positions of max(net cost, 0): what a void would refund."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "refund_pool",
+            "docs": [
+              "Set at void: min(cash, refund_liability)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "reserved",
+            "docs": [
+              "Still owed to winning positions after settlement."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "volume",
+            "type": "u64"
+          },
+          {
+            "name": "trade_count",
+            "type": "u64"
+          },
+          {
+            "name": "min_trade",
+            "type": "u64"
+          },
+          {
+            "name": "p_min_ppm",
+            "type": "u32"
+          },
+          {
+            "name": "base_fee_bps",
+            "type": "u16"
+          },
+          {
+            "name": "size_fee_bps",
+            "type": "u16"
+          },
+          {
+            "name": "fee_cap_bps",
+            "type": "u16"
+          },
+          {
+            "name": "surcharge_max_bps",
+            "type": "u16"
+          },
+          {
+            "name": "surcharge_start_bps",
+            "type": "u16"
+          },
+          {
+            "name": "exposure_limit_bps",
+            "type": "u16"
+          },
+          {
+            "name": "max_trade_b_bps",
+            "type": "u16"
+          },
+          {
+            "name": "beta_min_bps",
+            "type": "u16"
+          },
+          {
+            "name": "depth_mult",
+            "type": "u16"
+          },
+          {
+            "name": "max_base_move_bps",
+            "type": "u16"
+          },
+          {
+            "name": "realized_state",
+            "type": "u16"
+          },
+          {
+            "name": "num_legs",
+            "type": "u8"
+          },
+          {
+            "name": "status",
+            "type": "u8"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "vault_bump",
+            "type": "u8"
+          },
+          {
+            "name": "void_reason",
+            "type": "u8"
+          },
+          {
+            "name": "_padding",
+            "type": {
+              "array": [
+                "u8",
+                1
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "ClusterClosed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "cluster",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ClusterCreated",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "cluster",
+            "type": "pubkey"
+          },
+          {
+            "name": "creator",
+            "type": "pubkey"
+          },
+          {
+            "name": "id",
+            "type": "u64"
+          },
+          {
+            "name": "num_legs",
+            "type": "u8"
+          },
+          {
+            "name": "close_time",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ClusterOpened",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "cluster",
+            "type": "pubkey"
+          },
+          {
+            "name": "b0",
+            "type": "u64"
+          },
+          {
+            "name": "cash",
+            "type": "u64"
+          },
+          {
+            "name": "open_time",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ClusterParams",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "base_fee_bps",
+            "type": "u16"
+          },
+          {
+            "name": "size_fee_bps",
+            "type": "u16"
+          },
+          {
+            "name": "fee_cap_bps",
+            "type": "u16"
+          },
+          {
+            "name": "surcharge_max_bps",
+            "type": "u16"
+          },
+          {
+            "name": "surcharge_start_bps",
+            "type": "u16"
+          },
+          {
+            "name": "exposure_limit_bps",
+            "type": "u16"
+          },
+          {
+            "name": "max_trade_b_bps",
+            "type": "u16"
+          },
+          {
+            "name": "beta_min_bps",
+            "type": "u16"
+          },
+          {
+            "name": "depth_mult",
+            "type": "u16"
+          },
+          {
+            "name": "max_base_move_bps",
+            "type": "u16"
+          },
+          {
+            "name": "p_min_ppm",
+            "type": "u32"
+          },
+          {
+            "name": "min_trade",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ClusterSettled",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "cluster",
+            "type": "pubkey"
+          },
+          {
+            "name": "realized_state",
+            "type": "u16"
+          },
+          {
+            "name": "reserved",
+            "type": "u64"
+          },
+          {
+            "name": "lp_pool",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ClusterVoided",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "cluster",
+            "type": "pubkey"
+          },
+          {
+            "name": "reason",
+            "type": "u8"
+          },
+          {
+            "name": "refund_pool",
+            "type": "u64"
+          },
+          {
+            "name": "lp_pool",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Config",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "admin",
+            "type": "pubkey"
+          },
+          {
+            "name": "treasury",
+            "docs": [
+              "Token account that receives the protocol's fee share."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "usdc_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "ledger_program",
+            "docs": [
+              "Owner of the market ledgers: DFlow on mainnet, the mirror program on devnet."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "vault_fee_bps",
+            "docs": [
+              "Share of every fee that stays in the vault for LPs."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "integrator_share_bps",
+            "docs": [
+              "Share of the protocol's cut that goes to a routing integrator."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "CreateClusterArgs",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "id",
+            "type": "u64"
+          },
+          {
+            "name": "valid",
+            "docs": [
+              "Valid-state bitmap; states at or above 2^legs must be clear."
+            ],
+            "type": {
+              "array": [
+                "u64",
+                4
+              ]
+            }
+          },
+          {
+            "name": "keeper",
+            "type": "pubkey"
+          },
+          {
+            "name": "params",
+            "type": {
+              "defined": {
+                "name": "ClusterParams"
+              }
+            }
+          },
+          {
+            "name": "prior",
+            "docs": [
+              "Prior p0 starting at state 0. Clusters above 64 states finish it",
+              "with update_base before opening."
+            ],
+            "type": {
+              "vec": "u64"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "InitConfigArgs",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "admin",
+            "type": "pubkey"
+          },
+          {
+            "name": "ledger_program",
+            "type": "pubkey"
+          },
+          {
+            "name": "vault_fee_bps",
+            "type": "u16"
+          },
+          {
+            "name": "integrator_share_bps",
+            "type": "u16"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Leg",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "ledger",
+            "type": "pubkey"
+          },
+          {
+            "name": "yes_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "ticker",
+            "type": {
+              "array": [
+                "u8",
+                48
+              ]
+            }
+          },
+          {
+            "name": "kickoff",
+            "type": "i64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "LiquidityDeposited",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "cluster",
+            "type": "pubkey"
+          },
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "cash",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "LiquidityWithdrawn",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "cluster",
+            "type": "pubkey"
+          },
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "LpPosition",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "cluster",
+            "type": "pubkey"
+          },
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "shares",
+            "type": "u64"
+          },
+          {
+            "name": "deposited",
+            "type": "u64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Position",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "cluster",
+            "type": "pubkey"
+          },
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "outcome_set",
+            "type": {
+              "array": [
+                "u64",
+                4
+              ]
+            }
+          },
+          {
+            "name": "shares",
+            "type": "u64"
+          },
+          {
+            "name": "net_cost",
+            "docs": [
+              "Sum of LMSR costs paid minus proceeds received, excluding fees."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "fees_paid",
+            "type": "u64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "RegisterLegArgs",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "yes_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "ticker",
+            "type": {
+              "array": [
+                "u8",
+                48
+              ]
+            }
+          },
+          {
+            "name": "kickoff",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Side",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Buy"
+          },
+          {
+            "name": "Sell"
+          }
+        ]
+      }
+    },
+    {
+      "name": "TradeArgs",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "outcome_set",
+            "type": {
+              "array": [
+                "u64",
+                4
+              ]
+            }
+          },
+          {
+            "name": "set_hash",
+            "docs": [
+              "sha256 of the outcome set bytes; used as the position seed."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "side",
+            "type": {
+              "defined": {
+                "name": "Side"
+              }
+            }
+          },
+          {
+            "name": "by_amount",
+            "docs": [
+              "When true, `quantity` is a USDC amount (LMSR cost before fees);",
+              "otherwise it is a number of shares."
+            ],
+            "type": "bool"
+          },
+          {
+            "name": "quantity",
+            "type": "u64"
+          },
+          {
+            "name": "limit",
+            "docs": [
+              "Buys: most USDC to pay including fees. Sells: least USDC to receive."
+            ],
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Traded",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "cluster",
+            "type": "pubkey"
+          },
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "position",
+            "type": "pubkey"
+          },
+          {
+            "name": "outcome_set",
+            "type": {
+              "array": [
+                "u64",
+                4
+              ]
+            }
+          },
+          {
+            "name": "shares",
+            "docs": [
+              "Shares bought (positive) or sold (negative)."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "cost",
+            "docs": [
+              "LMSR cost before fees; negative for sells."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "fee",
+            "type": "u64"
+          },
+          {
+            "name": "fee_vault",
+            "type": "u64"
+          },
+          {
+            "name": "fee_protocol",
+            "type": "u64"
+          },
+          {
+            "name": "fee_integrator",
+            "type": "u64"
+          },
+          {
+            "name": "integrator",
+            "type": {
+              "option": "pubkey"
+            }
+          },
+          {
+            "name": "price_before",
+            "docs": [
+              "Price of the set before the trade, Q62."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "b",
+            "type": "u64"
+          },
+          {
+            "name": "cash",
+            "type": "u64"
+          },
+          {
+            "name": "max_liability",
+            "type": "i64"
+          }
+        ]
+      }
+    }
+  ]
+}

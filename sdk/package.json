@@ -1,0 +1,23 @@
+{
+  "name": "@predictorial/sdk",
+  "version": "0.1.0",
+  "description": "Client for the combinatorial prediction AMM: quotes, accounts and instructions",
+  "type": "module",
+  "main": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@noble/hashes": "1.8.0",
+    "@solana/kit": "5.5.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.1",
+    "typescript": "5.9.3",
+    "vitest": "3.2.4"
+  }
+}

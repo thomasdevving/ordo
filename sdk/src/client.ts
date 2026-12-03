@@ -1,0 +1,84 @@
+import { createSolanaRpc, getBase58Decoder, getAddressEncoder, type Address } from "@solana/kit";
+import {
+  ACCOUNT_DISCRIMINATORS,
+  CLUSTER_LAYOUT,
+  decodeCluster,
+  decodeConfig,
+  decodeLeg,
+  decodeLpPosition,
+  decodePosition,
+  POSITION_OWNER_OFFSET,
+  type Cluster,
+  type Config,
+  type Leg,
+  type LpPosition,
+  type Position,
+} from "./accounts";
+import { PROGRAM_ID } from "./constants";
+import { parseLedger, type LedgerView } from "./ledger";
+import { configAddress, legAddress } from "./pda";
+
+export type Rpc = ReturnType<typeof createSolanaRpc>;
+
+const b64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const b58 = getBase58Decoder();
+const addrEnc = getAddressEncoder();
+
+export async function fetchRaw(rpc: Rpc, address: Address): Promise<Uint8Array | null> {
+  const { value } = await rpc.getAccountInfo(address, { encoding: "base64" }).send();
+  return value ? b64(value.data[0]) : null;
+}
+
+export async function fetchConfig(rpc: Rpc): Promise<Config | null> {
+  const d = await fetchRaw(rpc, await configAddress());
+  return d ? decodeConfig(d) : null;
+}
+
+export async function fetchCluster(rpc: Rpc, address: Address): Promise<Cluster | null> {
+  const d = await fetchRaw(rpc, address);
+  return d ? decodeCluster(d) : null;
+}
+
+export async function fetchLeg(rpc: Rpc, ledger: Address): Promise<Leg | null> {
+  const d = await fetchRaw(rpc, await legAddress(ledger));
+  return d ? decodeLeg(d) : null;
+}
+
+export async function fetchLegByAddress(rpc: Rpc, leg: Address): Promise<Leg | null> {
+  const d = await fetchRaw(rpc, leg);
+  return d ? decodeLeg(d) : null;
+}
+
+export async function fetchLedger(rpc: Rpc, ledger: Address): Promise<LedgerView | null> {
+  const d = await fetchRaw(rpc, ledger);
+  return d ? parseLedger(d) : null;
+}
+
+async function programAccounts(rpc: Rpc, name: string, extra: { offset: number; bytes: Uint8Array }[] = [], dataSize?: number) {
+  const filters = [
+    { memcmp: { offset: 0n, bytes: b58.decode(Uint8Array.from(ACCOUNT_DISCRIMINATORS[name])), encoding: "base58" } },
+    ...extra.map((f) => ({ memcmp: { offset: BigInt(f.offset), bytes: b58.decode(f.bytes), encoding: "base58" } })),
+    ...(dataSize ? [{ dataSize: BigInt(dataSize) }] : []),
+  ];
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const res = await rpc.getProgramAccounts(PROGRAM_ID, { encoding: "base64", filters: filters as any }).send();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return (res as any[]).map((a) => ({ address: a.pubkey as Address, data: b64(a.account.data[0]) }));
+}
+
+export async function fetchAllClusters(rpc: Rpc): Promise<{ address: Address; cluster: Cluster }[]> {
+  const rows = await programAccounts(rpc, "Cluster", [], CLUSTER_LAYOUT.size);
+  return rows.map((r) => ({ address: r.address, cluster: decodeCluster(r.data) }));
+}
+
+export async function fetchPositions(rpc: Rpc, owner: Address): Promise<{ address: Address; position: Position }[]> {
+  const rows = await programAccounts(rpc, "Position", [{ offset: POSITION_OWNER_OFFSET, bytes: addrEnc.encode(owner) as Uint8Array }]);
+  return rows.map((r) => ({ address: r.address, position: decodePosition(r.data) }));
+}
+
+export async function fetchLpPositions(rpc: Rpc, owner: Address): Promise<{ address: Address; lp: LpPosition }[]> {
+  const rows = await programAccounts(rpc, "LpPosition", [{ offset: 40, bytes: addrEnc.encode(owner) as Uint8Array }]);
+  return rows.map((r) => ({ address: r.address, lp: decodeLpPosition(r.data) }));
+}
+
+export { createSolanaRpc };

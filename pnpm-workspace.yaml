@@ -1,0 +1,6 @@
+packages:
+  - sdk
+  - services/*
+  - app
+allowBuilds:
+  esbuild: true
