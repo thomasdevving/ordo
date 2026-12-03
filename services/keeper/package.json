@@ -1,0 +1,22 @@
+{
+  "name": "@predictorial/keeper",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/main.ts",
+    "typecheck": "tsc --noEmit -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@predictorial/prior-builder": "workspace:*",
+    "@predictorial/sdk": "workspace:*",
+    "@predictorial/service-common": "workspace:*",
+    "@solana/kit": "5.5.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.1",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3",
+    "vitest": "3.2.4"
+  }
+}
