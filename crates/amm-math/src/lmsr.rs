@@ -188,7 +188,7 @@ pub fn trade_cost(p: u128, x: i64, b: u64) -> Result<i64, MathError> {
     }
     let arg = ((x as i128) << SHIFT) / b as i128;
     let e = fixed::exp(arg).ok_or(MathError::Overflow)?;
-    let inner = ONE - p + fixed::mul(p, e);
+    let inner = (ONE - p).checked_add(fixed::mul_wide(p, e).ok_or(MathError::Overflow)?).ok_or(MathError::Overflow)?;
     let l = fixed::ln(inner).ok_or(MathError::Overflow)?;
     let raw = b as i128 * l;
     let c = (raw + ONE_I - 1) >> SHIFT; // ceil
@@ -208,7 +208,7 @@ pub fn shares_for_cost(p: u128, c: i64, b: u64) -> Result<Option<i64>, MathError
     if num <= 0 {
         return Ok(None);
     }
-    let ratio = ((num as u128) << SHIFT) / p;
+    let ratio = fixed::div_wide(num as u128, p);
     let l = fixed::ln(ratio).ok_or(MathError::Overflow)?;
     let x = (b as i128 * l) >> SHIFT; // floor
     Ok(Some(i64::try_from(x).map_err(|_| MathError::Overflow)?))

@@ -31,6 +31,26 @@ pub fn mul(a: u128, b: u128) -> u128 {
     (a * b) >> SHIFT
 }
 
+/// a * b >> 62 for a <= 2^63 and any b, without overflowing the intermediate.
+#[inline(always)]
+pub fn mul_wide(a: u128, b: u128) -> Option<u128> {
+    let hi = (b >> SHIFT).checked_mul(a)?;
+    let lo = mul(a, b & (ONE - 1));
+    hi.checked_add(lo)
+}
+
+/// a / b in Q62 (a and b in the same units), for any a.
+#[inline(always)]
+pub fn div_wide(a: u128, b: u128) -> u128 {
+    if a < (1 << 65) {
+        (a << SHIFT) / b
+    } else {
+        let q = a / b;
+        let r = a % b;
+        (q << SHIFT) + if r < (1 << 65) { (r << SHIFT) / b } else { r / (b >> SHIFT).max(1) }
+    }
+}
+
 /// 2^y for y in Q62. Returns None if the result does not fit in u128.
 pub fn exp2(y: i128) -> Option<u128> {
     let n = y >> SHIFT; // floor
