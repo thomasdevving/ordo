@@ -1,14 +1,15 @@
 import { useState } from "react";
-import { DEFAULT_RPC, listClusters, simFromLive, type LiveCluster } from "../sim/live";
+import { listClusters, simFromLive, type LiveCluster } from "../sim/live";
 import type { Sim } from "../sim/engine";
 import { shortAddr, usdc } from "../format";
 
 interface Props {
+  rpc: string;
+  onRpc: (url: string) => void;
   onLoad: (sim: Sim) => void;
 }
 
-export function LivePanel({ onLoad }: Props) {
-  const [rpc, setRpc] = useState(DEFAULT_RPC);
+export function LivePanel({ rpc, onRpc: setRpc, onLoad }: Props) {
   const [rows, setRows] = useState<LiveCluster[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -77,7 +78,7 @@ export function LivePanel({ onLoad }: Props) {
           </tbody>
         </table>
       )}
-      <p className="muted small">Live mode reads cluster accounts from the RPC and trades against a local copy. To trade onchain, share the combo as a Blink.</p>
+      <p className="muted small">Live mode reads cluster accounts from the RPC. The combo slip still trades a local copy for what-ifs; the Onchain card signs real transactions with your wallet.</p>
     </div>
   );
 }

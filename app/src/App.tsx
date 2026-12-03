@@ -5,6 +5,9 @@ import { ClockBar, SettlePanel } from "./components/Controls";
 import { HeatMap } from "./components/HeatMap";
 import { LegPicker } from "./components/LegPicker";
 import { LivePanel } from "./components/LivePanel";
+import { OnchainPanel } from "./components/OnchainPanel";
+import { WalletButton } from "./components/WalletButton";
+import { DEFAULT_RPC, simFromLive } from "./sim/live";
 import { LpPanel } from "./components/LpPanel";
 import { Positions } from "./components/Positions";
 import { SharePanel } from "./components/SharePanel";
@@ -35,6 +38,7 @@ export function App() {
   const [selection, setSelection] = useState<Selection>(() => ({ picks: ["yes", "yes", null, null] }));
   const [stake, setStake] = useState("25");
   const [message, setMessage] = useState<string | null>(null);
+  const [rpcUrl, setRpcUrl] = useState(DEFAULT_RPC);
 
   const c = sim.cluster;
   const legPrices = useMemo(() => marginals(sim), [sim]);
@@ -46,6 +50,18 @@ export function App() {
     setSim(next);
     setSelection(emptySelection(next.cluster.numLegs));
     setMessage(null);
+  };
+
+  /** Reload the open cluster from the chain after a confirmed transaction, keeping the selection. */
+  const refreshLive = async () => {
+    if (sim.source !== "live") return;
+    try {
+      const next = await simFromLive(rpcUrl, sim.address);
+      setOrigin(next);
+      setSim(next);
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : String(e));
+    }
   };
 
   const buy = (q: Quote) => {
@@ -95,14 +111,15 @@ export function App() {
           </button>
         </div>
         <div className="top-wallet">
-          <span className="muted">Wallet</span> <b>{usdc(wallet)}</b> <span className="muted">USDC</span>
+          <span className="muted">Demo wallet</span> <b>{usdc(wallet)}</b> <span className="muted">USDC</span>
         </div>
+        <WalletButton />
       </header>
 
       <main className="page">
         {mode === "live" && (
           <Card title="Live clusters">
-            <LivePanel onLoad={load} />
+            <LivePanel rpc={rpcUrl} onRpc={setRpcUrl} onLoad={load} />
           </Card>
         )}
 
@@ -143,6 +160,19 @@ export function App() {
                 message={message}
               />
             </Card>
+            {mode === "live" && sim.source === "live" && (
+              <Card title="Onchain" aside={<span className="muted small">signed by your wallet</span>}>
+                <OnchainPanel
+                  rpcUrl={rpcUrl}
+                  clusterAddress={sim.address}
+                  set={set}
+                  comboLabel={set ? selectionLabel(selection, sim.legs, set, c.valid) : ""}
+                  stake={stakeNum}
+                  legNames={sim.legs.map((l) => l.name)}
+                  onConfirmed={() => void refreshLive()}
+                />
+              </Card>
+            )}
             <Card title="Share">
               <SharePanel sim={sim} set={set} stake={stakeNum !== null ? Number(stakeNum) / 1e6 : null} onImport={importLink} />
             </Card>

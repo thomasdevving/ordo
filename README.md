@@ -35,6 +35,21 @@ See [docs/architecture.md](docs/architecture.md) for accounts and instruction
 flow and [docs/design-notes.md](docs/design-notes.md) for the choices that go
 beyond the spec.
 
+## Built on Solana
+
+Every layer talks to Solana through its own libraries; nothing goes through a centralized backend.
+
+| Layer | Solana libraries | What they do here |
+| --- | --- | --- |
+| Program (`programs/combo-amm`) | `anchor-lang` 1.2, `anchor-spl` (Token and Token-2022 via `token_interface`), `solana-sha256-hasher` | Accounts, PDAs, zero-copy cluster state, `transfer_checked` CPIs, events |
+| Ledger mirror (`programs/ledger-mirror`) | `anchor-lang` | Byte-for-byte copies of DFlow ledgers for the devnet beta |
+| Settlement | DFlow ledger accounts (`pReDicTmksnPfkfiz33ndSdbe2dY43KYPg4U2dbvHvb`) | Reads Kalshi results onchain: owner, size and tag checks, then the result byte |
+| Program tests | `litesvm`, `solana-message`, `solana-transaction`, `solana-keypair`, `spl-token-interface`, `proptest` | In-process lifecycle, guard, compute-unit and solvency-fuzz tests |
+| SDK (`sdk`) | `@solana/kit` 5.5 | Addresses, codecs, PDAs, RPC reads and `getProgramAccounts` filters, instruction builders from the Anchor IDL |
+| Services (`services/*`) | `@solana/kit` 5.5 | Keeper, relayer and prior-builder build, sign and confirm v0 transactions over RPC subscriptions; the Blinks server returns unsigned transactions under the Solana Actions spec |
+| App (`app`) | `@solana/kit` 5.5, `@solana/react` 5.5, `@wallet-standard/react`, `@solana/wallet-standard-features` | Wallet Standard connect; buy, cash-out, LP deposit, claim and withdraw are built with kit, simulated, shown for review, then signed and sent by the wallet's `TransactionSendingSigner` |
+| Scripts (`scripts`) | `@solana/kit`, Surfpool | Settlement replay on a mainnet fork; devnet beta setup |
+
 ## Layout
 
 | Path | What |

@@ -1,0 +1,193 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  AccountRole,
+  address,
+  compileTransaction,
+  generateKeyPairSigner,
+  getBase58Decoder,
+  getBase64Encoder,
+  getCompiledTransactionMessageDecoder,
+  getTransactionDecoder,
+  type Blockhash,
+  type TransactionSendingSigner,
+} from "@solana/kit";
+import { OutcomeSet, PROGRAM_ID, positionAddress, type Config, type Position } from "@predictorial/sdk";
+import {
+  buildMessage,
+  canSendOn,
+  chainFor,
+  confirm,
+  explorerTx,
+  planBuy,
+  planCashOut,
+  planClaim,
+  planDeposit,
+  send,
+  simulate,
+  TRADE_CU,
+  type Rpc,
+} from "../src/chain/onchain";
+import { createDemoSim } from "../src/sim/demo";
+
+const COMPUTE_BUDGET = "ComputeBudget111111111111111111111111111111";
+const lifetime = { blockhash: "EETubP5AKHgjPAhzPAFcb8BAY1hMH639CWCFTqi3hq1k" as Blockhash, lastValidBlockHeight: 1_000n };
+const config: Config = {
+  admin: address("11111111111111111111111111111112"),
+  treasury: address("Sysvar1111111111111111111111111111111111111"),
+  usdcMint: address("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"),
+  ledgerProgram: address("pReDicTmksnPfkfiz33ndSdbe2dY43KYPg4U2dbvHvb"),
+  vaultFeeBps: 8000,
+  integratorShareBps: 5000,
+};
+
+async function ctx() {
+  // The demo cluster's id is a display placeholder; onchain code needs a real address.
+  const sim = { ...createDemoSim(), address: (await generateKeyPairSigner()).address };
+  const signer = await generateKeyPairSigner();
+  return { sim, signer, c: { signer, clusterAddress: sim.address, cluster: sim.cluster, config, now: sim.now } };
+}
+
+/** A Wallet Standard-style signer: signs and sends in one call, as wallets do. */
+function walletSigner(addr: string, onSend: (count: number) => void): TransactionSendingSigner {
+  return {
+    address: addr as never,
+    signAndSendTransactions: async (txs) => {
+      onSend(txs.length);
+      return txs.map(() => new Uint8Array(64).fill(7) as never);
+    },
+  };
+}
+
+describe("network", () => {
+  it("maps RPC URLs to Wallet Standard chains", () => {
+    expect(chainFor("https://api.devnet.solana.com")).toBe("solana:devnet");
+    expect(chainFor("http://127.0.0.1:8899")).toBe("solana:localnet");
+    expect(chainFor("https://api.mainnet-beta.solana.com")).toBe("solana:mainnet");
+  });
+
+  it("refuses to send on mainnet", () => {
+    expect(canSendOn("solana:mainnet")).toBe(false);
+    expect(canSendOn("solana:devnet")).toBe(true);
+  });
+
+  it("links the explorer to the right cluster", () => {
+    expect(explorerTx("https://api.devnet.solana.com", "sig")).toContain("cluster=devnet");
+    expect(explorerTx("http://127.0.0.1:8899", "sig")).toContain("customUrl=http%3A%2F%2F127.0.0.1%3A8899");
+  });
+});
+
+describe("planning transactions", () => {
+  it("buys with a compute budget, the trade, and a slippage-capped limit", async () => {
+    const { c, signer, sim } = await ctx();
+    const set = OutcomeSet.fromStates([0]);
+    const plan = await planBuy(c, set, 10_000_000n, "combo", 100);
+    expect(plan.quote?.ok).toBe(true);
+    const [budget, trade] = plan.instructions;
+    expect(budget.programAddress).toBe(COMPUTE_BUDGET);
+    expect(trade.programAddress).toBe(PROGRAM_ID);
+    // The trader signs and pays from its own account.
+    expect(trade.accounts?.[0]).toMatchObject({ address: signer.address, role: AccountRole.WRITABLE_SIGNER });
+    expect(trade.accounts?.[3]?.address).toBe(await positionAddress(sim.address, signer.address, set));
+    // Data tail: side (0 = buy), by-amount flag, quantity, limit.
+    const data = trade.data!;
+    const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+    const tail = data.length - 18;
+    expect(data[tail]).toBe(0);
+    expect(data[tail + 1]).toBe(1);
+    expect(view.getBigUint64(tail + 2, true)).toBe(10_000_000n);
+    expect(view.getBigUint64(tail + 10, true)).toBe((plan.quote!.total * 10_100n) / 10_000n);
+  });
+
+  it("cashes out a whole position with a floor on proceeds", async () => {
+    const { c, signer, sim } = await ctx();
+    const set = OutcomeSet.fromStates([0]);
+    const bought = await planBuy(c, set, 10_000_000n, "combo");
+    const position: Position = { cluster: sim.address, owner: signer.address, outcomeSet: set, shares: bought.quote!.shares, netCost: 0n, feesPaid: 0n };
+    // Sells need the shares on the books first; mirror the buy into the cluster.
+    const cluster = { ...sim.cluster, liability: sim.cluster.liability.map((l, w) => (set.contains(w) ? l + position.shares : l)) };
+    const plan = await planCashOut({ ...c, cluster }, position, "combo", 200);
+    const data = plan.instructions[1].data!;
+    const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+    const tail = data.length - 18;
+    expect(data[tail]).toBe(1);
+    expect(data[tail + 1]).toBe(0);
+    expect(view.getBigUint64(tail + 2, true)).toBe(position.shares);
+    expect(view.getBigUint64(tail + 10, true)).toBe((plan.quote!.total * 9_800n) / 10_000n);
+  });
+
+  it("only claims after settlement and only deposits while funding", async () => {
+    const { c, signer, sim } = await ctx();
+    const position: Position = { cluster: sim.address, owner: signer.address, outcomeSet: OutcomeSet.fromStates([0]), shares: 1n, netCost: 0n, feesPaid: 0n };
+    expect(c.cluster.statusName).toBe("open");
+    await expect(planClaim(c, position, "combo")).rejects.toThrow(/not settled/);
+    await expect(planDeposit(c, 1_000_000n)).rejects.toThrow(/funding/);
+    const settled = { ...c, cluster: { ...c.cluster, statusName: "settled" as const } };
+    const claim = await planClaim(settled, position, "combo");
+    expect(claim.instructions[0].accounts?.[0]).toMatchObject({ address: signer.address, role: AccountRole.WRITABLE_SIGNER });
+  });
+});
+
+describe("message, simulation and sending", () => {
+  it("builds a v0 message the wallet pays for", async () => {
+    const { c } = await ctx();
+    const plan = await planBuy(c, OutcomeSet.fromStates([0]), 5_000_000n, "combo");
+    const msg = buildMessage(c.signer, lifetime, plan.instructions);
+    expect(msg.version).toBe(0);
+    expect(msg.feePayer.address).toBe(c.signer.address);
+    expect(msg.lifetimeConstraint.blockhash).toBe(lifetime.blockhash);
+    const compiled = getCompiledTransactionMessageDecoder().decode(compileTransaction(msg).messageBytes);
+    expect(compiled.staticAccounts[0]).toBe(c.signer.address);
+    expect(compiled.instructions).toHaveLength(2);
+  });
+
+  it("simulates without signatures and reports program errors", async () => {
+    const { c } = await ctx();
+    const plan = await planBuy(c, OutcomeSet.fromStates([0]), 5_000_000n, "combo");
+    const msg = buildMessage(c.signer, lifetime, plan.instructions);
+    const call = vi.fn((_tx: string, _opts: Record<string, unknown>) => ({
+      send: async () => ({ value: { err: { InstructionError: [1, { Custom: 6012 }] }, logs: ["Program log: ExposureLimit"], unitsConsumed: 161_234n } }),
+    }));
+    const sim = await simulate({ simulateTransaction: call } as unknown as Rpc, msg);
+    const [wire, opts] = call.mock.calls[0];
+    expect(opts).toMatchObject({ encoding: "base64", sigVerify: false, replaceRecentBlockhash: true });
+    const tx = getTransactionDecoder().decode(getBase64Encoder().encode(wire));
+    expect(Object.keys(tx.signatures)).toContain(c.signer.address);
+    expect(sim).toEqual({ ok: false, error: '{"InstructionError":[1,{"Custom":6012}]}', logs: ["Program log: ExposureLimit"], unitsConsumed: 161_234n });
+    expect(TRADE_CU).toBeGreaterThan(Number(sim.unitsConsumed));
+  });
+
+  it("signs and sends through a Wallet Standard sending signer", async () => {
+    const { c } = await ctx();
+    let sent = 0;
+    const wallet = walletSigner(c.signer.address, (n) => (sent += n));
+    const plan = await planBuy({ ...c, signer: wallet }, OutcomeSet.fromStates([0]), 5_000_000n, "combo");
+    const sig = await send(buildMessage(wallet, lifetime, plan.instructions));
+    expect(sent).toBe(1);
+    expect(sig).toBe(getBase58Decoder().decode(new Uint8Array(64).fill(7)));
+  });
+});
+
+describe("confirmation", () => {
+  const rpcWith = (statuses: unknown[], height = 10n) => {
+    let i = 0;
+    return {
+      getSignatureStatuses: () => ({ send: async () => ({ value: [statuses[Math.min(i++, statuses.length - 1)]] }) }),
+      getBlockHeight: () => ({ send: async () => height }),
+    } as unknown as Rpc;
+  };
+
+  it("waits for confirmed", async () => {
+    const res = await confirm(rpcWith([null, { confirmationStatus: "processed", err: null }, { confirmationStatus: "confirmed", err: null }]), "s", 100n, 0);
+    expect(res).toEqual({ ok: true });
+  });
+
+  it("reports a failed transaction", async () => {
+    const res = await confirm(rpcWith([{ confirmationStatus: "confirmed", err: { InstructionError: [1, "Custom"] } }]), "s", 100n, 0);
+    expect(res.ok).toBe(false);
+  });
+
+  it("gives up when the blockhash expires", async () => {
+    const res = await confirm(rpcWith([null], 101n), "s", 100n, 0);
+    expect(res).toEqual({ ok: false, error: "blockhash expired before confirmation" });
+  });
+});

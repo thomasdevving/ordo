@@ -1041,3 +1041,112 @@ body.widget {
     font-size: 0.66rem;
   }
 }
+
+/* ---- wallet + onchain ---------------------------------------------------- */
+
+.wallet-menu {
+  position: relative;
+}
+
+.wallet-list {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 10;
+  min-width: 220px;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow);
+}
+
+.wallet-list li + li {
+  margin-top: 4px;
+}
+
+.wallet-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  justify-content: flex-start;
+}
+
+.wallet-option img {
+  border-radius: 4px;
+}
+
+.wallet-connected {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.onchain h3 {
+  margin: 18px 0 6px;
+  font-size: 0.95rem;
+}
+
+.onchain-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-bottom: 12px;
+  overflow-wrap: anywhere;
+}
+
+.onchain .row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.review {
+  padding: 12px 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.review h3 {
+  margin-top: 0;
+}
+
+.review ul {
+  margin: 0 0 4px;
+  padding-left: 18px;
+}
+
+.review li + li {
+  margin-top: 4px;
+}
+
+.review .row {
+  margin-top: 12px;
+}
+
+.logs {
+  max-height: 140px;
+  overflow: auto;
+  margin: 8px 0 0;
+  padding: 8px;
+  font: 0.75rem/1.4 var(--mono);
+  background: var(--surface);
+  border-radius: 6px;
+  white-space: pre-wrap;
+}
+
+@media (max-width: 560px) {
+  .wallet-list {
+    position: fixed;
+    left: 16px;
+    right: 16px;
+    top: 56px;
+  }
+}
