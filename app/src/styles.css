@@ -1006,17 +1006,112 @@ button {
   display: none;
 }
 
-/* Filter chips above a card grid. */
-.filters {
+/* Section header with an optional action on the right. */
+.section-head {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px 18px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* Filter button and its popover menu. */
+.filter-menu {
+  position: relative;
+}
+
+.filter-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 750;
+}
+
+.filter-btn[aria-expanded="true"],
+.filter-btn:hover {
+  border-color: var(--line-strong);
+  background: var(--surface-2);
+}
+
+.filter-btn.has-active {
+  border-color: var(--violet-hi);
+}
+
+.filter-btn .count {
+  background: var(--grad);
+  color: #fff;
+  min-width: 22px;
+  height: 20px;
+}
+
+.filter-pop {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 30;
+  width: min(420px, calc(100vw - 32px));
+  display: grid;
+  gap: 16px;
+  padding: 16px;
+  border-radius: 20px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  box-shadow: 0 24px 60px rgb(4 3 16 / 0.6);
+  animation: filter-in 0.16s var(--ease);
+}
+
+@keyframes filter-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
 }
 
 .filter-group {
+  display: grid;
+  gap: 8px;
+}
+
+.filter-label {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 750;
+}
+
+.filter-chips {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.filter-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.filter-foot .btn {
+  flex: none;
+  width: auto;
+  height: 38px;
+  padding: 0 22px;
+}
+
+.filter-foot .link-btn {
+  white-space: nowrap;
+}
+
+.link-btn:disabled {
+  color: var(--faint);
+  text-decoration: none;
+  cursor: default;
 }
 
 .chip {
@@ -1027,7 +1122,7 @@ button {
   padding: 0 14px;
   border-radius: 999px;
   border: 1px solid var(--line);
-  background: var(--surface);
+  background: var(--surface-2);
   color: var(--muted);
   font: 750 0.86rem/1 var(--font);
   white-space: nowrap;
@@ -1069,22 +1164,6 @@ button {
   cursor: pointer;
   text-decoration: underline;
   text-underline-offset: 3px;
-}
-
-@media (max-width: 640px) {
-  .filters {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    margin: 0 -16px;
-    padding: 0 16px 2px;
-    scrollbar-width: none;
-  }
-  .filters::-webkit-scrollbar {
-    display: none;
-  }
-  .filter-group {
-    flex-wrap: nowrap;
-  }
 }
 
 .leagues {

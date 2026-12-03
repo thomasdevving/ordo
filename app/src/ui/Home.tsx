@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from "react";
-import { IconChevronDown, IconChevronUp } from "@tabler/icons-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { IconAdjustmentsHorizontal, IconChevronDown, IconChevronUp } from "@tabler/icons-react";
 import { CATEGORIES, matchesQuery, phaseOf, type Market } from "../data/markets";
 import type { Pick } from "../sim/combo";
 import { CategoryIcon } from "./bits";
@@ -115,31 +115,42 @@ function SoonSection({ title, games, now, sports, card, limit }: { title: string
   const shown = games.filter((m) => (!activeSport || m.category === activeSport) && inWindow(m, win, now));
 
   return (
-    <Section title={title} count={shown.length}>
-      {games.length > 0 && (
-        <div className="filters" role="toolbar" aria-label={`Filter ${title.toLowerCase()}`}>
-          {sports && present.length > 1 && (
+    <Section
+      title={title}
+      count={shown.length}
+      action={
+        games.length > 0 && (
+          <FilterMenu active={(activeSport ? 1 : 0) + (win !== "all" ? 1 : 0)} label={`Filter ${title.toLowerCase()}`} onClear={() => { setSport(null); setWin("all"); }}>
+            {sports && present.length > 1 && (
+              <div className="filter-group">
+                <span className="filter-label">Sport</span>
+                <div className="filter-chips">
+                  <button type="button" className={`chip ${!activeSport ? "on" : ""}`} aria-pressed={!activeSport} onClick={() => setSport(null)}>
+                    All sports
+                  </button>
+                  {present.map((c) => (
+                    <button key={c} type="button" className={`chip ${activeSport === c ? "on" : ""}`} aria-pressed={activeSport === c} onClick={() => setSport(activeSport === c ? null : c)}>
+                      <CategoryIcon category={c} size={16} />
+                      {c}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="filter-group">
-              <button type="button" className={`chip ${!activeSport ? "on" : ""}`} aria-pressed={!activeSport} onClick={() => setSport(null)}>
-                All sports
-              </button>
-              {present.map((c) => (
-                <button key={c} type="button" className={`chip ${activeSport === c ? "on" : ""}`} aria-pressed={activeSport === c} onClick={() => setSport(activeSport === c ? null : c)}>
-                  <CategoryIcon category={c} size={16} />
-                  {c}
-                </button>
-              ))}
+              <span className="filter-label">Kickoff</span>
+              <div className="filter-chips">
+                {WINDOWS.map((w) => (
+                  <button key={w.key} type="button" className={`chip ${win === w.key ? "on" : ""}`} aria-pressed={win === w.key} onClick={() => setWin(w.key)}>
+                    {w.label}
+                  </button>
+                ))}
+              </div>
             </div>
-          )}
-          <div className="filter-group">
-            {WINDOWS.map((w) => (
-              <button key={w.key} type="button" className={`chip ${win === w.key ? "on" : ""}`} aria-pressed={win === w.key} onClick={() => setWin(w.key)}>
-                {w.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
+          </FilterMenu>
+        )
+      }
+    >
       {shown.length ? (
         <Collapsible key={`${activeSport}-${win}`} items={shown.map(card)} limit={limit} />
       ) : games.length ? (
@@ -155,14 +166,57 @@ function SoonSection({ title, games, now, sports, card, limit }: { title: string
   );
 }
 
-function Section({ title, count, live, children }: { title: string; count?: number; live?: boolean; children: ReactNode }) {
+function FilterMenu({ active, label, onClear, children }: { active: number; label: string; onClear: () => void; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+  return (
+    <div className="filter-menu" ref={ref}>
+      <button type="button" className={`btn filter-btn ${active ? "has-active" : ""}`} aria-expanded={open} aria-haspopup="true" onClick={() => setOpen(!open)}>
+        <IconAdjustmentsHorizontal size={18} aria-hidden />
+        Filter
+        {active > 0 && <span className="count">{active}</span>}
+      </button>
+      {open && (
+        <div className="filter-pop" role="group" aria-label={label}>
+          {children}
+          <div className="filter-foot">
+            <button type="button" className="link-btn" onClick={onClear} disabled={!active}>
+              Clear filters
+            </button>
+            <button type="button" className="btn primary" onClick={() => setOpen(false)}>
+              Done
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Section({ title, count, live, action, children }: { title: string; count?: number; live?: boolean; action?: ReactNode; children: ReactNode }) {
   return (
     <section className="section">
-      <h2 className="section-title">
-        {live && <span className="dot live-dot" aria-hidden />}
-        {title}
-        {count !== undefined && <span className="count">{count}</span>}
-      </h2>
+      <div className="section-head">
+        <h2 className="section-title">
+          {live && <span className="dot live-dot" aria-hidden />}
+          {title}
+          {count !== undefined && <span className="count">{count}</span>}
+        </h2>
+        {action}
+      </div>
       {children}
     </section>
   );
