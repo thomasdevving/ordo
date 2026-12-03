@@ -178,6 +178,7 @@ export function quoteTrade(cluster: Cluster, req: QuoteRequest): Quote {
   const integBps = req.integratorShareBps ?? 5000;
   const hasInteg = req.hasIntegrator ?? false;
   let clippedBy: Quote["clippedBy"];
+  let wantsAll = false;
   let x: number;
   let debtAfter = 0n;
   let cap = 0n;
@@ -204,6 +205,7 @@ export function quoteTrade(cluster: Cluster, req: QuoteRequest): Quote {
     if (held <= 0) return fail("no shares to sell");
     let s = req.byAmount ? sharesForCost(P, -Number(req.quantity), b) : -Number(req.quantity);
     s = s === null ? held : Math.ceil(-s);
+    wantsAll = s >= held;
     if (s > held) {
       s = held;
       clippedBy = "position";
@@ -238,7 +240,7 @@ export function quoteTrade(cluster: Cluster, req: QuoteRequest): Quote {
   const cost = BigInt(Math.ceil(costF)) + 1n;
   const absCost = cost < 0n ? -cost : cost;
   const fee = splitFee(feeFor(feeRateMicroBps(p, BigInt(Math.abs(x)), bBig, debtAfter > 0n ? debtAfter : 0n, cap), absCost), vaultBps, integBps, hasInteg);
-  const closes = req.side === "sell" && BigInt(-x) === (req.held ?? 0n);
+  const closes = req.side === "sell" && (wantsAll || BigInt(-x) === (req.held ?? 0n));
   if (absCost < p.minTrade && !closes) return fail(clippedBy === "exposure" ? "the vault already owes its exposure limit on this outcome" : "below the 1 USDC minimum");
   const total = req.side === "buy" ? absCost + fee.total : absCost - fee.total;
   const after = priceAfter(P, x, b);

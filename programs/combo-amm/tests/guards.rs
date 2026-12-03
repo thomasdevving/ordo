@@ -227,3 +227,26 @@ fn decay_alone_does_not_pay_a_holder() {
     assert!(env.prices(&c)[3] <= before + 1e-9);
     env.check_invariants(&c);
 }
+
+#[test]
+fn clipped_sale_of_a_whole_position_skips_the_minimum() {
+    // A position bigger than 0.25 b(t) on a cheap state: near kickoff each
+    // allowed chunk is worth under $1, yet the holder can still wind it down.
+    let (mut env, c) = open_cluster(50 * USDC);
+    let (t, ta) = env.user(1_000 * USDC);
+    let cheap = OutcomeSet::from_states(&[2]);
+    let b = env.cluster(&c.key).b0;
+    env.buy(&c, &t, &ta, cheap, b / 4).unwrap();
+    env.warp(START + 47 * HOUR);
+    let held = env.position(&c, &t.pubkey(), cheap).shares;
+    assert!(held > env.cluster(&c.key).liquidity(env.now()) / 4, "position bigger than one chunk");
+    expect_err(env.sell(&c, &t, &ta, cheap, USDC / 4), "TradeTooSmall");
+    let mut rounds = 0;
+    while env.position(&c, &t.pubkey(), cheap).shares > 0 {
+        env.sell(&c, &t, &ta, cheap, held).unwrap();
+        rounds += 1;
+        assert!(rounds < 50);
+    }
+    assert!(rounds > 1);
+    env.check_invariants(&c);
+}

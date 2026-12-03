@@ -130,6 +130,7 @@ pub fn trade(ctx: Context<Trade>, args: TradeArgs) -> Result<()> {
     }
     let p = lmsr::set_probability_with_max(&c.base[..n], &c.lean[..n], &valid, &set, top).map_err(AmmError::from)?;
 
+    let mut wants_all = false;
     let fill = match args.side {
         Side::Buy => {
             let mut x = if args.by_amount {
@@ -170,6 +171,10 @@ pub fn trade(ctx: Context<Trade>, args: TradeArgs) -> Result<()> {
             } else {
                 i64::try_from(args.quantity).map_err(|_| AmmError::MathOverflow)?
             };
+            // Asking for the whole position exempts the sale from the minimum,
+            // even when the size cap only lets part of it through, so a big
+            // position on a cheap state can always be wound down.
+            wants_all = s >= held;
             s = s.min(held).min(max_x);
             require!(s > 0, AmmError::TradeTooSmall);
 
@@ -206,7 +211,7 @@ pub fn trade(ctx: Context<Trade>, args: TradeArgs) -> Result<()> {
     };
 
     let abs_cost = fill.cost.unsigned_abs();
-    let closes_position = fill.shares < 0 && fill.shares.unsigned_abs() == held;
+    let closes_position = fill.shares < 0 && (fill.shares.unsigned_abs() == held || wants_all);
     require!(abs_cost >= c.min_trade || closes_position, AmmError::TradeTooSmall);
     let fee = fill.split.total;
     let (pay_in, pay_out) = match args.side {
