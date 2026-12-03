@@ -52,4 +52,24 @@ pub mod combo_amm {
     pub fn trade(ctx: Context<Trade>, args: TradeArgs) -> Result<()> {
         instructions::trade::trade(ctx, args)
     }
+
+    pub fn close_cluster(ctx: Context<CloseCluster>) -> Result<()> {
+        instructions::lifecycle::close_cluster(ctx)
+    }
+
+    pub fn resolve_cluster<'info>(ctx: Context<'info, ResolveCluster<'info>>) -> Result<()> {
+        instructions::lifecycle::resolve_cluster(ctx)
+    }
+
+    pub fn void_cluster(ctx: Context<VoidCluster>) -> Result<()> {
+        instructions::lifecycle::void_cluster(ctx)
+    }
+
+    pub fn claim(ctx: Context<Claim>) -> Result<()> {
+        instructions::payout::claim(ctx)
+    }
+
+    pub fn withdraw_lp(ctx: Context<WithdrawLp>) -> Result<()> {
+        instructions::payout::withdraw_lp(ctx)
+    }
 }
