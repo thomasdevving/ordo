@@ -38,7 +38,7 @@ export function Home({ markets, error, now, query, category, live, slip, onPick,
   const inplay = visible.filter((m) => phaseOf(m, now) === "inplay");
   const finished = visible.filter((m) => ["final", "void"].includes(phaseOf(m, now)));
   const isGame = (m: Market) => m.closeTime - now < 8 * 86400;
-  const games = upcoming.filter(isGame);
+  const allGames = upcoming.filter(isGame);
   const longer = upcoming.filter((m) => !isGame(m));
 
   if (live)
@@ -64,13 +64,7 @@ export function Home({ markets, error, now, query, category, live, slip, onPick,
           {category}
         </h1>
       )}
-      <Section title={category ? "Upcoming" : "Starting soon"} count={games.length}>
-        {games.length ? (
-          <Collapsible items={games.map(card)} limit={category ? 99 : 6} />
-        ) : (
-          <Empty title="No games open right now">New games open automatically about three days before kickoff.</Empty>
-        )}
-      </Section>
+      <SoonSection title={category ? "Upcoming" : "Starting soon"} games={allGames} now={now} sports={!category} card={card} limit={category ? 99 : 6} />
       {inplay.length > 0 && (
         <Section title="In play" count={inplay.length} live>
           <Collapsible items={inplay.map(card)} limit={3} />
@@ -88,6 +82,76 @@ export function Home({ markets, error, now, query, category, live, slip, onPick,
       )}
       {!category && <Leagues markets={markets} now={now} />}
     </>
+  );
+}
+
+const WINDOWS = [
+  { key: "all", label: "Any time" },
+  { key: "3h", label: "Next 3 hours" },
+  { key: "today", label: "Today" },
+  { key: "tomorrow", label: "Tomorrow" },
+] as const;
+type Window = (typeof WINDOWS)[number]["key"];
+
+/** End of the local day `offset` days from `now` (unix seconds). */
+function dayEnd(now: number, offset: number) {
+  const d = new Date(now * 1000);
+  d.setHours(24 * (offset + 1), 0, 0, 0);
+  return d.getTime() / 1000;
+}
+
+function inWindow(m: Market, w: Window, now: number) {
+  if (w === "3h") return m.closeTime - now <= 3 * 3600;
+  if (w === "today") return m.closeTime < dayEnd(now, 0);
+  if (w === "tomorrow") return m.closeTime >= dayEnd(now, 0) && m.closeTime < dayEnd(now, 1);
+  return true;
+}
+
+function SoonSection({ title, games, now, sports, card, limit }: { title: string; games: Market[]; now: number; sports: boolean; card: (m: Market) => ReactNode; limit: number }) {
+  const [sport, setSport] = useState<string | null>(null);
+  const [win, setWin] = useState<Window>("all");
+  const present = CATEGORIES.filter((c) => games.some((m) => m.category === c));
+  const activeSport = sport && present.includes(sport as (typeof CATEGORIES)[number]) ? sport : null;
+  const shown = games.filter((m) => (!activeSport || m.category === activeSport) && inWindow(m, win, now));
+
+  return (
+    <Section title={title} count={shown.length}>
+      {games.length > 0 && (
+        <div className="filters" role="toolbar" aria-label={`Filter ${title.toLowerCase()}`}>
+          {sports && present.length > 1 && (
+            <div className="filter-group">
+              <button type="button" className={`chip ${!activeSport ? "on" : ""}`} aria-pressed={!activeSport} onClick={() => setSport(null)}>
+                All sports
+              </button>
+              {present.map((c) => (
+                <button key={c} type="button" className={`chip ${activeSport === c ? "on" : ""}`} aria-pressed={activeSport === c} onClick={() => setSport(activeSport === c ? null : c)}>
+                  <CategoryIcon category={c} size={16} />
+                  {c}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="filter-group">
+            {WINDOWS.map((w) => (
+              <button key={w.key} type="button" className={`chip ${win === w.key ? "on" : ""}`} aria-pressed={win === w.key} onClick={() => setWin(w.key)}>
+                {w.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {shown.length ? (
+        <Collapsible key={`${activeSport}-${win}`} items={shown.map(card)} limit={limit} />
+      ) : games.length ? (
+        <Empty title="No games match these filters">
+          <button type="button" className="link-btn" onClick={() => { setSport(null); setWin("all"); }}>
+            Clear filters
+          </button>
+        </Empty>
+      ) : (
+        <Empty title="No games open right now">New games open automatically about three days before kickoff.</Empty>
+      )}
+    </Section>
   );
 }
 
