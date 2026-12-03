@@ -205,3 +205,25 @@ fn liquidity_decays_toward_kickoff() {
     let cl = env.cluster(&c.key);
     assert!(cl.liquidity(env.now()) >= cl.b0 * 35 / 100);
 }
+
+#[test]
+fn decay_alone_does_not_pay_a_holder() {
+    // Buy the most allowed at the open and sell it all just before kickoff
+    // with no news and no other flow: the trader must not come out ahead.
+    let (mut env, c) = open_cluster(5_000 * USDC);
+    let (t, ta) = env.user(100_000 * USDC);
+    let set = OutcomeSet::from_states(&[3]);
+    let start = env.balance(&ta);
+    let before = env.prices(&c)[3];
+    env.buy(&c, &t, &ta, set, 10_000 * USDC).unwrap();
+    let after_buy = env.prices(&c)[3];
+    env.warp(START + 48 * HOUR - 60);
+    assert!((env.prices(&c)[3] - after_buy).abs() < 1e-12, "prices hold still as b decays");
+    let held = env.position(&c, &t.pubkey(), set).shares;
+    while env.position(&c, &t.pubkey(), set).shares > 0 {
+        env.sell(&c, &t, &ta, set, held).unwrap();
+    }
+    assert!(env.balance(&ta) < start, "round trip across the decay must cost the trader");
+    assert!(env.prices(&c)[3] <= before + 1e-9);
+    env.check_invariants(&c);
+}

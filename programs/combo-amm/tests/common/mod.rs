@@ -538,9 +538,8 @@ impl Env {
     pub fn prices(&self, cluster: &ClusterHandle) -> Vec<f64> {
         let c = self.cluster(&cluster.key);
         let n = c.num_states();
-        let b = c.liquidity(self.now());
         let mut out = vec![0u64; n];
-        let sum = amm_math::lmsr::quote(&c.base[..n], &c.liability[..n], &c.valid_set(), b, &mut out).unwrap();
+        let sum = amm_math::lmsr::quote(&c.base[..n], &c.lean[..n], &c.valid_set(), &mut out).unwrap();
         out.iter().map(|&p| p as f64 / sum as f64).collect()
     }
 

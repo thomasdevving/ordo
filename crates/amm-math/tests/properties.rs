@@ -50,9 +50,8 @@ proptest! {
     #[test]
     fn quotes_are_a_distribution(
         weights in prop::collection::vec(0u32..1000, 16),
-        liab in prop::collection::vec(0i64..5_000_000_000, 16),
+        lean in prop::collection::vec(0i64..(20i64 << 40), 16),
         mask in 1u64..0xffff,
-        b in 1_000_000u64..10_000_000_000,
     ) {
         let valid = OutcomeSet([mask, 0, 0, 0]);
         let mut base = base_from(&weights);
@@ -60,13 +59,13 @@ proptest! {
             if !valid.contains(w) { *v = 0; }
         }
         let mut out = [0u64; 16];
-        let sum = quote(&base, &liab, &valid, b, &mut out).unwrap();
+        let sum = quote(&base, &lean, &valid, &mut out).unwrap();
         prop_assert!(sum <= PRICE_ONE && sum > PRICE_ONE - 64);
         for w in 0..16 {
             if !valid.contains(w) { prop_assert_eq!(out[w], 0); }
         }
         let set = OutcomeSet([mask & 0x5555, 0, 0, 0]);
-        let direct = set_probability(&base, &liab, &valid, &set, b).unwrap() as f64 / ONE as f64;
+        let direct = set_probability(&base, &lean, &valid, &set).unwrap() as f64 / ONE as f64;
         let summed: f64 = (0..16).filter(|&w| set.contains(w)).map(|w| out[w] as f64).sum::<f64>() / sum as f64;
         prop_assert!((direct - summed).abs() < 1e-9);
     }

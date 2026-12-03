@@ -112,22 +112,23 @@ pub fn trade(ctx: Context<Trade>, args: TradeArgs) -> Result<()> {
     let cash = c.cash;
     let exposure_cap = (cash as u128 * c.exposure_limit_bps as u128 / 10_000) as u64;
 
-    // One pass for the largest liability inside and outside S.
+    // One pass for the largest liability inside and outside S, and the top lean.
     let mut max_in_set = i64::MIN;
     let mut max_outside = i64::MIN;
-    for (w, &l) in c.liability[..n].iter().enumerate() {
+    let mut top = i64::MIN;
+    for w in 0..n {
         if !valid.contains(w) {
             continue;
         }
+        let l = c.liability[w];
         if set.contains(w) {
             max_in_set = max_in_set.max(l);
         } else {
             max_outside = max_outside.max(l);
         }
+        top = top.max(c.lean[w]);
     }
-    let l_max = max_in_set.max(max_outside);
-    let p = lmsr::set_probability_with_max(&c.base[..n], &c.liability[..n], &valid, &set, b, l_max)
-        .map_err(AmmError::from)?;
+    let p = lmsr::set_probability_with_max(&c.base[..n], &c.lean[..n], &valid, &set, top).map_err(AmmError::from)?;
 
     let fill = match args.side {
         Side::Buy => {
@@ -146,9 +147,12 @@ pub fn trade(ctx: Context<Trade>, args: TradeArgs) -> Result<()> {
             // Exposure limit: no state in S may owe more than the cap after the trade.
             let room = exposure_cap as i64 - max_in_set;
             require!(room > 0, AmmError::ExposureLimit);
+            let clipped_by_exposure = room < x;
             x = x.min(room);
             require!(x > 0, AmmError::TradeTooSmall);
             let cost = lmsr::trade_cost(p, x, b).map_err(AmmError::from)?;
+            // Whatever room is left is too small to trade: say why.
+            require!(!clipped_by_exposure || cost as u64 >= c.min_trade, AmmError::ExposureLimit);
             let debt_after = (max_in_set + x).max(0) as u64;
             let split =
                 price_fee(&sched, x, cost, b, debt_after, exposure_cap, vault_bps, integrator_bps, has_integrator);
@@ -220,9 +224,11 @@ pub fn trade(ctx: Context<Trade>, args: TradeArgs) -> Result<()> {
 
     // State updates. Only states in S change, so the new worst case follows
     // from the two maxima without another pass.
+    let dl = lmsr::lean_delta(fill.shares, b).map_err(AmmError::from)?;
     for w in 0..n {
         if set.contains(w) {
             c.liability[w] = c.liability[w].checked_add(fill.shares).ok_or(AmmError::MathOverflow)?;
+            c.lean[w] = c.lean[w].checked_add(dl).ok_or(AmmError::MathOverflow)?;
         }
     }
     let max_liability = max_outside.max(max_in_set + fill.shares).max(0);

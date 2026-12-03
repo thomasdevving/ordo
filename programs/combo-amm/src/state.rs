@@ -117,7 +117,7 @@ impl ClusterParams {
 }
 
 /// One cluster of up to 8 legs. Holds the base and liability vectors for all
-/// 256 states, so it is zero-copy (about 4.7 KB).
+/// 256 states, so it is zero-copy (about 6.7 KB).
 #[account(zero_copy)]
 #[derive(Debug)]
 pub struct Cluster {
@@ -133,6 +133,9 @@ pub struct Cluster {
     pub base: [u64; MAX_STATES],
     /// Shares the vault owes in each state.
     pub liability: [i64; MAX_STATES],
+    /// Pricing tilt per state in Q40 natural-log units; each trade of x
+    /// shares adds x / b(t) to the states it covers.
+    pub lean: [i64; MAX_STATES],
     pub b0: u64,
     pub open_time: i64,
     pub close_time: i64,
@@ -310,20 +313,21 @@ mod tests {
     /// Clients decode the cluster by offset; keep these in sync with sdk/src/accounts.ts.
     #[test]
     fn cluster_layout_is_stable() {
-        assert_eq!(size_of::<Cluster>(), 4680);
+        assert_eq!(size_of::<Cluster>(), 6728);
+        assert_eq!(offset_of!(Cluster, lean), 4520);
         assert_eq!(offset_of!(Cluster, legs), 128);
         assert_eq!(offset_of!(Cluster, id), 384);
         assert_eq!(offset_of!(Cluster, valid), 392);
         assert_eq!(offset_of!(Cluster, base), 424);
         assert_eq!(offset_of!(Cluster, liability), 2472);
-        assert_eq!(offset_of!(Cluster, b0), 4520);
-        assert_eq!(offset_of!(Cluster, cash), 4552);
-        assert_eq!(offset_of!(Cluster, min_trade), 4640);
-        assert_eq!(offset_of!(Cluster, p_min_ppm), 4648);
-        assert_eq!(offset_of!(Cluster, base_fee_bps), 4652);
-        assert_eq!(offset_of!(Cluster, realized_state), 4672);
-        assert_eq!(offset_of!(Cluster, num_legs), 4674);
-        assert_eq!(offset_of!(Cluster, void_reason), 4678);
+        assert_eq!(offset_of!(Cluster, b0), 6568);
+        assert_eq!(offset_of!(Cluster, cash), 6600);
+        assert_eq!(offset_of!(Cluster, min_trade), 6688);
+        assert_eq!(offset_of!(Cluster, p_min_ppm), 6696);
+        assert_eq!(offset_of!(Cluster, base_fee_bps), 6700);
+        assert_eq!(offset_of!(Cluster, realized_state), 6720);
+        assert_eq!(offset_of!(Cluster, num_legs), 6722);
+        assert_eq!(offset_of!(Cluster, void_reason), 6726);
     }
 
     /// Same vector is checked in the TypeScript SDK.
