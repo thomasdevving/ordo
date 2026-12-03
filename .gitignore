@@ -1,0 +1,16 @@
+target/
+node_modules/
+dist/
+.anchor/
+test-ledger/
+.surfpool/
+*.so
+.DS_Store
+.env
+.env.*
+!.env.example
+__pycache__/
+*.pyc
+.pytest_cache/
+reference/data/raw/
+keys/
