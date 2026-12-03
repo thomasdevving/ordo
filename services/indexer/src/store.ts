@@ -1,0 +1,194 @@
+import type { ProgramEvent } from "@predictorial/sdk";
+
+type Traded = Extract<ProgramEvent, { name: "Traded" }>;
+
+export interface TradeRow {
+  sig: string;
+  slot: number;
+  time: number;
+  cluster: string;
+  owner: string;
+  position: string;
+  set: string;
+  shares: string;
+  cost: string;
+  fee: string;
+  integrator: string | null;
+  priceBefore: number;
+  b: string;
+}
+
+export interface PositionBook {
+  cluster: string;
+  owner: string;
+  position: string;
+  set: string;
+  shares: bigint;
+  /** Net USDC put in: buys plus fees, minus sale proceeds. */
+  spent: bigint;
+  claimed: bigint;
+}
+
+export interface ClusterStats {
+  trades: number;
+  volume: bigint;
+  fees: bigint;
+  protocolFees: bigint;
+  integratorFees: bigint;
+  traders: Set<string>;
+  lpDeposits: Map<string, bigint>;
+  lpWithdrawn: Map<string, bigint>;
+  status: "funding" | "open" | "closed" | "settled" | "voided";
+  realizedState: number | null;
+}
+
+/**
+ * Folds program events into what the app and the beta dashboard need:
+ * trade history, per-position cash flows, per-cluster volume and fees, LP
+ * flows and a trader leaderboard. Events are applied once per signature.
+ */
+export class Store {
+  trades: TradeRow[] = [];
+  positions = new Map<string, PositionBook>();
+  clusters = new Map<string, ClusterStats>();
+  seen = new Set<string>();
+  lastSignature: string | null = null;
+
+  private cluster(addr: string): ClusterStats {
+    let c = this.clusters.get(addr);
+    if (!c) {
+      c = {
+        trades: 0,
+        volume: 0n,
+        fees: 0n,
+        protocolFees: 0n,
+        integratorFees: 0n,
+        traders: new Set(),
+        lpDeposits: new Map(),
+        lpWithdrawn: new Map(),
+        status: "funding",
+        realizedState: null,
+      };
+      this.clusters.set(addr, c);
+    }
+    return c;
+  }
+
+  applyTransaction(sig: string, slot: number, time: number, events: ProgramEvent[]) {
+    if (this.seen.has(sig)) return;
+    this.seen.add(sig);
+    for (const e of events) this.apply(sig, slot, time, e);
+  }
+
+  private apply(sig: string, slot: number, time: number, e: ProgramEvent) {
+    switch (e.name) {
+      case "ClusterCreated":
+        this.cluster(e.cluster);
+        break;
+      case "LiquidityDeposited": {
+        const c = this.cluster(e.cluster);
+        c.lpDeposits.set(e.owner, (c.lpDeposits.get(e.owner) ?? 0n) + e.amount);
+        break;
+      }
+      case "ClusterOpened":
+        this.cluster(e.cluster).status = "open";
+        break;
+      case "ClusterClosed":
+        this.cluster(e.cluster).status = "closed";
+        break;
+      case "ClusterSettled": {
+        const c = this.cluster(e.cluster);
+        c.status = "settled";
+        c.realizedState = e.realizedState;
+        break;
+      }
+      case "ClusterVoided":
+        this.cluster(e.cluster).status = "voided";
+        break;
+      case "Traded":
+        this.trade(sig, slot, time, e);
+        break;
+      case "Claimed": {
+        const p = this.positions.get(e.position);
+        if (p) p.claimed += e.amount;
+        break;
+      }
+      case "LiquidityWithdrawn": {
+        const c = this.cluster(e.cluster);
+        c.lpWithdrawn.set(e.owner, (c.lpWithdrawn.get(e.owner) ?? 0n) + e.amount);
+        break;
+      }
+    }
+  }
+
+  private trade(sig: string, slot: number, time: number, e: Traded) {
+    const c = this.cluster(e.cluster);
+    c.trades++;
+    c.volume += e.cost < 0n ? -e.cost : e.cost;
+    c.fees += e.fee;
+    c.protocolFees += e.feeProtocol;
+    c.integratorFees += e.feeIntegrator;
+    c.traders.add(e.owner);
+    if (c.status === "funding") c.status = "open";
+    const set = e.outcomeSet.toHex();
+    let p = this.positions.get(e.position);
+    if (!p) {
+      p = { cluster: e.cluster, owner: e.owner, position: e.position, set, shares: 0n, spent: 0n, claimed: 0n };
+      this.positions.set(e.position, p);
+    }
+    p.shares += e.shares;
+    // Buys pay cost + fee; sells receive -cost - fee.
+    p.spent += e.cost + e.fee;
+    this.trades.push({
+      sig,
+      slot,
+      time,
+      cluster: e.cluster,
+      owner: e.owner,
+      position: e.position,
+      set,
+      shares: e.shares.toString(),
+      cost: e.cost.toString(),
+      fee: e.fee.toString(),
+      integrator: e.integrator,
+      priceBefore: e.priceBefore,
+      b: e.b.toString(),
+    });
+  }
+
+  /**
+   * Trader P&L in USDC base units. Open positions are marked with `mark`
+   * (value of the position if sold now), so callers can plug in live quotes.
+   */
+  leaderboard(mark: (p: PositionBook) => bigint = () => 0n) {
+    const by = new Map<string, { owner: string; pnl: bigint; spent: bigint; trades: number }>();
+    for (const p of this.positions.values()) {
+      const row = by.get(p.owner) ?? { owner: p.owner, pnl: 0n, spent: 0n, trades: 0 };
+      const open = p.shares > 0n && p.claimed === 0n ? mark(p) : 0n;
+      row.pnl += p.claimed + open - p.spent;
+      row.spent += p.spent > 0n ? p.spent : 0n;
+      by.set(p.owner, row);
+    }
+    for (const t of this.trades) {
+      const row = by.get(t.owner);
+      if (row) row.trades++;
+    }
+    return [...by.values()].sort((a, b) => (b.pnl > a.pnl ? 1 : b.pnl < a.pnl ? -1 : 0));
+  }
+
+  totals() {
+    let trades = 0;
+    let volume = 0n;
+    let fees = 0n;
+    const traders = new Set<string>();
+    const integrators = new Set<string>();
+    for (const c of this.clusters.values()) {
+      trades += c.trades;
+      volume += c.volume;
+      fees += c.fees;
+      c.traders.forEach((t) => traders.add(t));
+    }
+    for (const t of this.trades) if (t.integrator) integrators.add(t.integrator);
+    return { clusters: this.clusters.size, trades, volume, fees, traders: traders.size, integrators: integrators.size };
+  }
+}
