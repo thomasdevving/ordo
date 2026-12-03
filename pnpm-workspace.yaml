@@ -2,5 +2,6 @@ packages:
   - sdk
   - services/*
   - app
+  - scripts
 allowBuilds:
   esbuild: true

@@ -7,6 +7,8 @@ export const DFLOW_PROGRAM_ID: Address = address("pReDicTmksnPfkfiz33ndSdbe2dY43
 export const TOKEN_PROGRAM_ID: Address = address("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
 export const SYSTEM_PROGRAM_ID: Address = address("11111111111111111111111111111111");
 export const BPF_LOADER_UPGRADEABLE_ID: Address = address("BPFLoaderUpgradeab1e11111111111111111111111");
+export const ATA_PROGRAM_ID: Address = address("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
+export const USDC_MINT_MAINNET: Address = address("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
 
 export const USDC_DECIMALS = 6;
 export const USDC = 1_000_000n;

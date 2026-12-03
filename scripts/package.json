@@ -1,0 +1,20 @@
+{
+  "name": "@predictorial/scripts",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "replay": "tsx src/replay-settlement.ts",
+    "beta": "tsx src/devnet-beta.ts",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@predictorial/sdk": "workspace:*",
+    "@predictorial/service-common": "workspace:*",
+    "@solana/kit": "5.5.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.1",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3"
+  }
+}

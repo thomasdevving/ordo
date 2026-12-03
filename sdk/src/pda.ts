@@ -1,5 +1,5 @@
 import { getAddressEncoder, getProgramDerivedAddress, type Address } from "@solana/kit";
-import { BPF_LOADER_UPGRADEABLE_ID, LEDGER_MIRROR_PROGRAM_ID, PROGRAM_ID, SEEDS } from "./constants";
+import { ATA_PROGRAM_ID, BPF_LOADER_UPGRADEABLE_ID, LEDGER_MIRROR_PROGRAM_ID, PROGRAM_ID, SEEDS, TOKEN_PROGRAM_ID } from "./constants";
 import type { OutcomeSet } from "./outcome";
 
 const enc = getAddressEncoder();
@@ -31,3 +31,7 @@ export const programDataAddress = (program: Address = PROGRAM_ID) =>
 export const mirrorLedgerAddress = (source: Address) =>
   pda([text("ledger"), enc.encode(source) as Uint8Array], LEDGER_MIRROR_PROGRAM_ID);
 export const mirrorConfigAddress = () => pda([text("mirror-config")], LEDGER_MIRROR_PROGRAM_ID);
+
+/** Associated token account (the wallet's default account for a mint). */
+export const associatedTokenAddress = (owner: Address, mint: Address, tokenProgram: Address = TOKEN_PROGRAM_ID) =>
+  pda([enc.encode(owner) as Uint8Array, enc.encode(tokenProgram) as Uint8Array, enc.encode(mint) as Uint8Array], ATA_PROGRAM_ID);
