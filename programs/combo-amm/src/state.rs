@@ -72,7 +72,7 @@ impl Default for ClusterParams {
             exposure_limit_bps: 3500,
             max_trade_b_bps: 2500,
             beta_min_bps: 3500,
-            depth_mult: 6,
+            depth_mult: 5,
             max_base_move_bps: 2000,
             p_min_ppm: 1000,
             min_trade: 1_000_000,

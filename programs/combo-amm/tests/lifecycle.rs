@@ -33,7 +33,7 @@ fn full_lifecycle_settles_and_pays() {
     let (lp, lp_ta) = funded(&mut env, &c, 5_000 * USDC);
     let cl = env.cluster(&c.key);
     assert_eq!(cl.status, status::OPEN);
-    let want_b0 = 6.0 * 5_000e6 / 1000f64.ln();
+    let want_b0 = 5.0 * 5_000e6 / 1000f64.ln();
     assert!((cl.b0 as f64 - want_b0).abs() < 2.0);
 
     let both = OutcomeSet::from_states(&[3]);

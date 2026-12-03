@@ -30,7 +30,7 @@ import numpy as np
 @dataclass(frozen=True)
 class Params:
     p_min: float = 0.001          # prior floor per valid state
-    depth_mult: float = 6.0       # b0 = depth_mult * deposit / ln(1/p_min)
+    depth_mult: float = 5.0       # b0 = depth_mult * deposit / ln(1/p_min)
     beta_min: float = 0.35        # floor of the b(t) schedule
     decay: bool = True            # False keeps b = b0 for the whole window
     max_trade_frac: float = 0.25  # |x| <= frac * b(t)

@@ -18,7 +18,7 @@ export function liquidityAt(b0: bigint, open: number, close: number, now: number
   return Math.min(b, Math.max(floor, b * Math.sqrt((close - now) / (close - open))));
 }
 
-export function openingLiquidity(deposit: number, depthMult = 6, pMinPpm = 1000): number {
+export function openingLiquidity(deposit: number, depthMult = 5, pMinPpm = 1000): number {
   return (depthMult * deposit) / Math.log(1_000_000 / pMinPpm);
 }
 
@@ -294,7 +294,7 @@ export function lpSummary(cluster: Cluster) {
  * LMSR bound b0 * ln(1 / p_min) is six times the deposit, so the deposit is
  * the binding cap; the exposure limit keeps realised losses far below it.
  */
-export function maxLossForDeposit(deposit: number, depthMult = 6, pMinPpm = 1000) {
+export function maxLossForDeposit(deposit: number, depthMult = 5, pMinPpm = 1000) {
   const b0 = openingLiquidity(deposit, depthMult, pMinPpm);
   return { b0, bound: Math.min(deposit, b0 * Math.log(1_000_000 / pMinPpm)), hardCap: deposit };
 }

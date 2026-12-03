@@ -71,7 +71,7 @@ export const DEFAULT_PARAMS: ClusterParams = {
   exposureLimitBps: 3500,
   maxTradeBBps: 2500,
   betaMinBps: 3500,
-  depthMult: 6,
+  depthMult: 5,
   maxBaseMoveBps: 2000,
   pMinPpm: 1000,
   minTrade: USDC,

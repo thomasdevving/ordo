@@ -185,7 +185,7 @@ class Guards(unittest.TestCase):
     def test_liquidity_schedule(self):
         cl = fee_cluster()
         b0 = cl.b0
-        self.assertAlmostEqual(b0, 6 * 5000 / math.log(1000), places=9)
+        self.assertAlmostEqual(b0, 5 * 5000 / math.log(1000), places=9)
         self.assertEqual(cl.b(0.0), b0)
         self.assertAlmostEqual(cl.b(0.75), 0.5 * b0, places=9)
         self.assertAlmostEqual(cl.b(0.99), 0.35 * b0, places=9)

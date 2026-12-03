@@ -21,7 +21,7 @@ every bet on its own.
 - A bet is any set of states. Buying `x` shares of a set with price `P` costs
   `b · ln(1 − P + P·e^(x/b))` and pays $1 a share if the realized state is in
   the set.
-- Depth starts at `b0 = 6 · deposit / ln(1/p_min)` and shrinks with
+- Depth starts at `b0 = 5 · deposit / ln(1/p_min)` and shrinks with
   `√(time to kickoff)` toward 35% of `b0`, so late flow moves prices more.
 - Guards on every trade: slippage limit, size ≤ 0.25 b, exposure ≤ 35% of
   vault cash on any state, $1 minimum, and the vault must always cover the
