@@ -16,6 +16,7 @@ import {
   OutcomeSet,
   parseActionUrl,
   actionUrl,
+  blinkUrl,
   parseLedger,
   PRICE_ONE,
   quoteTrade,
@@ -178,5 +179,8 @@ describe("ledger and blinks", () => {
     expect(back.cluster).toBe(link.cluster);
     expect(back.set.equals(link.set)).toBe(true);
     expect(back.amount).toBe(25);
+    const wrapped = parseActionUrl(blinkUrl("https://combos.example/app", link));
+    expect(wrapped.set.equals(link.set)).toBe(true);
+    expect(actionUrl("https://combos.example/app", link)).toMatch(/^https:\/\/combos\.example\/app\/api\/actions\/combo\?/);
   });
 });

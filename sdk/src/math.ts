@@ -289,7 +289,11 @@ export function lpSummary(cluster: Cluster) {
   };
 }
 
-/** Max loss shown before depositing: the deposit itself caps it. */
+/**
+ * Max loss shown before depositing. With the default depth multiplier the
+ * LMSR bound b0 * ln(1 / p_min) is six times the deposit, so the deposit is
+ * the binding cap; the exposure limit keeps realised losses far below it.
+ */
 export function maxLossForDeposit(deposit: number, depthMult = 6, pMinPpm = 1000) {
   const b0 = openingLiquidity(deposit, depthMult, pMinPpm);
   return { b0, bound: Math.min(deposit, b0 * Math.log(1_000_000 / pMinPpm)), hardCap: deposit };
