@@ -51,6 +51,7 @@ pub fn quote(
     // y = (l_max - L) / b * log2(e), computed as d * k >> K_SHIFT.
     let k = (LOG2_E << K_SHIFT) / b as u128;
     let cutoff = CUTOFF_B * b as u128;
+    let mut cache = ExpCache::new();
     let mut total: u128 = 0;
     for w in 0..n {
         let weight = if valid.contains(w) && base[w] > 0 {
@@ -58,8 +59,7 @@ pub fn quote(
             if d > cutoff {
                 0
             } else {
-                let y = (d * k) >> K_SHIFT;
-                let e = fixed::exp2(-(y as i128)).ok_or(MathError::Overflow)?;
+                let e = cache.get(d as u64, k);
                 // base < 2^64 and e <= 2^62, so the weight fits in u64.
                 ((base[w] as u128 * e) >> SHIFT) as u64
             }
@@ -83,6 +83,32 @@ pub fn quote(
     Ok(sum)
 }
 
+/// Liabilities take few distinct values in practice (each trade adds the same
+/// amount to every state in its set), so exp results are memoised in a small
+/// direct-mapped table keyed by the distance from the most-owed state.
+struct ExpCache {
+    keys: [u64; 16],
+    vals: [u128; 16],
+}
+
+impl ExpCache {
+    fn new() -> Self {
+        Self { keys: [u64::MAX; 16], vals: [0; 16] }
+    }
+
+    #[inline(always)]
+    fn get(&mut self, d: u64, k: u128) -> u128 {
+        let slot = ((d ^ (d >> 21) ^ (d >> 42)) & 15) as usize;
+        if self.keys[slot] == d {
+            return self.vals[slot];
+        }
+        let e = fixed::exp2_neg((d as u128 * k) >> K_SHIFT);
+        self.keys[slot] = d;
+        self.vals[slot] = e;
+        e
+    }
+}
+
 /// P(S) as Q62 straight from base and liabilities, without materialising the
 /// full price vector. This is the onchain hot path: one exp per valid state.
 pub fn set_probability(
@@ -92,34 +118,45 @@ pub fn set_probability(
     set: &OutcomeSet,
     b: u64,
 ) -> Result<u128, MathError> {
-    let n = base.len();
-    if b == 0 {
-        return Err(MathError::ZeroLiquidity);
-    }
     let mut l_max = i64::MIN;
-    for (w, &l) in liability.iter().enumerate().take(n) {
-        if valid.contains(w) && base[w] > 0 && l > l_max {
+    for (w, (&bw, &l)) in base.iter().zip(liability).enumerate() {
+        if bw > 0 && valid.contains(w) && l > l_max {
             l_max = l;
         }
     }
     if l_max == i64::MIN {
         return Err(MathError::EmptyBook);
     }
+    set_probability_with_max(base, liability, valid, set, b, l_max)
+}
+
+/// As `set_probability`, with the largest valid liability already known.
+pub fn set_probability_with_max(
+    base: &[u64],
+    liability: &[i64],
+    valid: &OutcomeSet,
+    set: &OutcomeSet,
+    b: u64,
+    l_max: i64,
+) -> Result<u128, MathError> {
+    if b == 0 {
+        return Err(MathError::ZeroLiquidity);
+    }
     let k = (LOG2_E << K_SHIFT) / b as u128;
-    let cutoff = CUTOFF_B * b as u128;
+    let cutoff = CUTOFF_B as u64 * b;
+    let mut cache = ExpCache::new();
     let mut total: u128 = 0;
     let mut inside: u128 = 0;
-    for w in 0..n {
-        if !valid.contains(w) || base[w] == 0 {
+    for (w, (&bw, &l)) in base.iter().zip(liability).enumerate() {
+        if bw == 0 || !valid.contains(w) {
             continue;
         }
-        let d = (l_max as i128 - liability[w] as i128) as u128;
+        let d = l_max.wrapping_sub(l) as u64;
         if d > cutoff {
             continue;
         }
-        let y = (d * k) >> K_SHIFT;
-        let e = fixed::exp2(-(y as i128)).ok_or(MathError::Overflow)?;
-        let weight = (base[w] as u128 * e) >> SHIFT;
+        let e = cache.get(d, k);
+        let weight = (bw as u128 * e) >> SHIFT;
         total += weight;
         if set.contains(w) {
             inside += weight;

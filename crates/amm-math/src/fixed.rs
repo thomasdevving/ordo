@@ -4,7 +4,7 @@
 //! shifts sit on the hot path. Relative error stays below 1e-15 over the
 //! ranges the AMM uses.
 
-use crate::tables::{EXP2_TABLE, INV_TABLE, LN2, LN_TABLE, LOG2_E};
+use crate::tables::{EXP2_TABLE, INV_TABLE, LN2, LN_TABLE, LOG2_E, NEG_EXP2_TABLE};
 
 pub const SHIFT: u32 = 62;
 pub const ONE: u128 = 1 << SHIFT;
@@ -58,6 +58,29 @@ pub fn exp2(y: i128) -> Option<u128> {
     } else {
         Some(m >> (-n))
     }
+}
+
+const NEG_SHIFT: u32 = SHIFT - 10;
+const NEG_MASK: u128 = (1 << NEG_SHIFT) - 1;
+
+/// 2^-y for y >= 0 in Q62. The quote hot path: a 1024-entry table leaves a
+/// remainder z below ln2/1024, where the cubic 1 - z + z^2/2 - z^3/6 is
+/// accurate to 1e-14. The square and cube only need 42 bits of z, so they
+/// run in u64; only two 128-bit products remain.
+#[inline(always)]
+pub fn exp2_neg(y: u128) -> u128 {
+    let n = y >> SHIFT;
+    if n >= 64 {
+        return 0;
+    }
+    let f = y & (ONE - 1);
+    let j = (f >> NEG_SHIFT) as usize;
+    let z = mul(f & NEG_MASK, LN2) as u64; // Q62, below 2^52
+    let zq = z >> 20; // Q42, below 2^32
+    let z2q = zq * zq; // Q84, below 2^64
+    let z3 = ((z2q >> 32) * zq) >> 32; // Q62
+    let s = ONE as u64 - z + ((z2q >> 22) >> 1) - z3 / 6;
+    mul(NEG_EXP2_TABLE[j] as u128, s as u128) >> n
 }
 
 /// e^x for x in Q62. Inputs below -88 underflow to zero.
@@ -145,6 +168,19 @@ mod tests {
             assert!((got - want).abs() < 1e-13 * want.abs().max(1.0), "v={v} got={got} want={want}");
             v *= 1.0371;
         }
+    }
+
+    #[test]
+    fn fast_negative_exp2_matches_general() {
+        let mut y: u128 = 0;
+        while y < 70 * ONE {
+            let a = exp2_neg(y) as i128;
+            let b = exp2(-(y as i128)).unwrap() as i128;
+            let tol = (b >> 44).max(2);
+            assert!((a - b).abs() <= tol, "y={y} fast={a} general={b}");
+            y += ONE / 997 + 12345;
+        }
+        assert_eq!(exp2_neg(0), ONE);
     }
 
     #[test]

@@ -107,25 +107,27 @@ pub fn trade(ctx: Context<Trade>, args: TradeArgs) -> Result<()> {
     );
 
     let b = c.liquidity(now);
-    let p = lmsr::set_probability(&c.base[..n], &c.liability[..n], &valid, &set, b).map_err(AmmError::from)?;
     let sched = c.params().fees();
     let max_x = (b as u128 * c.max_trade_b_bps as u128 / 10_000) as i64;
     let cash = c.cash;
     let exposure_cap = (cash as u128 * c.exposure_limit_bps as u128 / 10_000) as u64;
 
+    // One pass for the largest liability inside and outside S.
     let mut max_in_set = i64::MIN;
-    let mut max_outside = 0i64;
-    for w in 0..n {
+    let mut max_outside = i64::MIN;
+    for (w, &l) in c.liability[..n].iter().enumerate() {
         if !valid.contains(w) {
             continue;
         }
-        let l = c.liability[w];
         if set.contains(w) {
             max_in_set = max_in_set.max(l);
         } else {
             max_outside = max_outside.max(l);
         }
     }
+    let l_max = max_in_set.max(max_outside);
+    let p = lmsr::set_probability_with_max(&c.base[..n], &c.liability[..n], &valid, &set, b, l_max)
+        .map_err(AmmError::from)?;
 
     let fill = match args.side {
         Side::Buy => {
@@ -216,15 +218,17 @@ pub fn trade(ctx: Context<Trade>, args: TradeArgs) -> Result<()> {
         }
     };
 
-    // State updates.
+    // State updates. Only states in S change, so the new worst case follows
+    // from the two maxima without another pass.
     for w in 0..n {
         if set.contains(w) {
             c.liability[w] = c.liability[w].checked_add(fill.shares).ok_or(AmmError::MathOverflow)?;
         }
     }
+    let max_liability = max_outside.max(max_in_set + fill.shares).max(0);
     let new_cash = cash as i128 + fill.cost as i128 + fill.split.vault as i128;
     c.cash = u64::try_from(new_cash).map_err(|_| AmmError::Insolvent)?;
-    require!(c.cash as i128 >= c.max_valid_liability() as i128, AmmError::Insolvent);
+    require!(c.cash as i128 >= max_liability as i128, AmmError::Insolvent);
     c.protocol_fees = c.protocol_fees.saturating_add(fill.split.protocol);
     c.integrator_fees = c.integrator_fees.saturating_add(fill.split.integrator);
     c.volume = c.volume.saturating_add(abs_cost);
@@ -244,7 +248,6 @@ pub fn trade(ctx: Context<Trade>, args: TradeArgs) -> Result<()> {
     let new_refund = pos.refundable();
     c.refund_liability = (c.refund_liability as i128 + new_refund as i128 - old_refund as i128) as u64;
 
-    let max_liability = c.max_valid_liability();
     let new_cash = c.cash;
     let creator = c.creator;
     let (id_bytes, bump) = c.signer_seeds();
