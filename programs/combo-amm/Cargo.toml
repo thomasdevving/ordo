@@ -1,0 +1,41 @@
+[package]
+name = "combo-amm"
+version = "0.1.0"
+description = "Combinatorial prediction AMM over Kalshi markets settled from DFlow ledgers"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "combo_amm"
+
+[features]
+default = []
+cpi = ["no-entrypoint"]
+no-entrypoint = []
+no-log-ix-name = []
+idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build"]
+anchor-debug = []
+custom-heap = []
+custom-panic = []
+
+[dependencies]
+anchor-lang = { version = "1.2.2", features = ["init-if-needed"] }
+anchor-spl = { version = "1.2.2", default-features = false, features = ["solana-v3", "token", "token_2022"] }
+amm-math = { path = "../../crates/amm-math" }
+solana-sha256-hasher = "3"
+bytemuck = { version = "1.25", features = ["derive", "min_const_generics"] }
+
+[dev-dependencies]
+litesvm = "0.15.0"
+solana-message = "4"
+solana-transaction = "4"
+solana-signer = "3"
+solana-keypair = "3"
+solana-program-pack = "3"
+spl-token-interface = "2"
+proptest = "1.9.0"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))'] }
