@@ -921,6 +921,7 @@ dependencies = [
  "bytemuck",
  "litesvm",
  "proptest",
+ "solana-account",
  "solana-keypair",
  "solana-message",
  "solana-program-pack",
