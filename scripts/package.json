@@ -9,7 +9,8 @@
     "e2e": "tsx src/devnet-e2e.ts",
     "admin": "tsx src/admin.ts",
     "oracles": "tsx src/register-oracles.ts",
-    "lifecycle": "tsx src/devnet-lifecycle.ts"
+    "lifecycle": "tsx src/devnet-lifecycle.ts",
+    "live": "tsx src/devnet-live.ts"
   },
   "dependencies": {
     "@predictorial/sdk": "workspace:*",

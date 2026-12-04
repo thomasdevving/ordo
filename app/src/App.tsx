@@ -304,7 +304,7 @@ function liveView(m: Market, sim: Sim | null, now: number): GameView {
     title: displayName(m),
     category: m.category,
     teams: teamsOf(m),
-    pill: <StatePill market={m} now={now} />,
+    pill: <StatePill market={m} now={now} paused={live ? live.suspended : undefined} />,
     when:
       phase === "upcoming"
         ? `Kickoff ${kickoffClock(m.closeTime)} · ${m.live ? "live betting in play" : "betting closes at kickoff"}`

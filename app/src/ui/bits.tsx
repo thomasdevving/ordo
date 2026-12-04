@@ -38,13 +38,14 @@ export function TeamBadge({ name, size = 28 }: { name: string; size?: number }) 
   );
 }
 
-export function StatePill({ market, now }: { market: Market; now: number }) {
+/** `paused` overrides the indexer's copy of the pause flag when the pool's own account is at hand. */
+export function StatePill({ market, now, paused }: { market: Market; now: number; paused?: boolean }) {
   const phase = phaseOf(market, now);
   if (liveOpen(market, now))
     return (
       <span className="pill live">
         <span className="dot" aria-hidden />
-        {market.live?.suspended ? "Live · paused" : "Live · bet now"}
+        {(paused ?? market.live?.suspended) ? "Live · paused" : "Live · bet now"}
       </span>
     );
   if (phase === "inplay")
