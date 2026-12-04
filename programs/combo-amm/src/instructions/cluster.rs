@@ -12,6 +12,7 @@ use anchor_spl::token_interface::{Mint, TokenAccount, TokenInterface};
 
 #[derive(Accounts)]
 #[instruction(args: CreateClusterArgs)]
+#[event_cpi]
 pub struct CreateCluster<'info> {
     #[account(mut)]
     pub creator: Signer<'info>,
@@ -100,7 +101,7 @@ pub fn create_cluster<'info>(ctx: Context<'info, CreateCluster<'info>>, args: Cr
         c.check_base(true)?;
     }
 
-    emit!(ClusterCreated {
+    emit_cpi!(ClusterCreated {
         cluster: ctx.accounts.cluster.key(),
         creator: c.creator,
         id: c.id,
@@ -115,6 +116,7 @@ pub fn create_cluster<'info>(ctx: Context<'info, CreateCluster<'info>>, args: Cr
 // -------------------------------------------------------------------------
 
 #[derive(Accounts)]
+#[event_cpi]
 pub struct DepositLiquidity<'info> {
     #[account(mut)]
     pub owner: Signer<'info>,
@@ -171,7 +173,7 @@ pub fn deposit_liquidity(ctx: Context<DepositLiquidity>, amount: u64) -> Result<
         None,
     )?;
 
-    emit!(LiquidityDeposited { cluster: cluster_key, owner: lp.owner, amount, cash });
+    emit_cpi!(LiquidityDeposited { cluster: cluster_key, owner: lp.owner, amount, cash });
     Ok(())
 }
 
@@ -180,6 +182,7 @@ pub fn deposit_liquidity(ctx: Context<DepositLiquidity>, amount: u64) -> Result<
 // -------------------------------------------------------------------------
 
 #[derive(Accounts)]
+#[event_cpi]
 pub struct OpenCluster<'info> {
     pub creator: Signer<'info>,
     #[account(mut)]
@@ -201,7 +204,7 @@ pub fn open_cluster(ctx: Context<OpenCluster>) -> Result<()> {
     c.lp_shares_outstanding = c.total_lp_shares;
     c.status = status::OPEN;
 
-    emit!(ClusterOpened { cluster: ctx.accounts.cluster.key(), b0: c.b0, cash: c.cash, open_time: now });
+    emit_cpi!(ClusterOpened { cluster: ctx.accounts.cluster.key(), b0: c.b0, cash: c.cash, open_time: now });
     Ok(())
 }
 
@@ -210,6 +213,7 @@ pub fn open_cluster(ctx: Context<OpenCluster>) -> Result<()> {
 // -------------------------------------------------------------------------
 
 #[derive(Accounts)]
+#[event_cpi]
 pub struct UpdateBase<'info> {
     pub authority: Signer<'info>,
     #[account(mut)]
@@ -250,6 +254,6 @@ pub fn update_base(ctx: Context<UpdateBase>, offset: u16, values: Vec<u64>) -> R
         _ => return err!(AmmError::WrongStatus),
     }
 
-    emit!(BaseUpdated { cluster: ctx.accounts.cluster.key(), offset, len: values.len() as u16 });
+    emit_cpi!(BaseUpdated { cluster: ctx.accounts.cluster.key(), offset, len: values.len() as u16 });
     Ok(())
 }

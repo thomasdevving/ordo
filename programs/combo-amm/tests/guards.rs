@@ -262,7 +262,7 @@ fn set_admin_moves_leg_registration_to_the_new_key() {
     env.svm.airdrop(&next.pubkey(), 1_000_000_000).unwrap();
     let set_admin = |by: &Keypair, to: Pubkey, config: Pubkey| Instruction {
         program_id: combo_amm::ID,
-        accounts: combo_amm::accounts::SetAdmin { admin: by.pubkey(), config }.to_account_metas(None),
+        accounts: combo_amm::accounts::SetAdmin { event_authority: common::event_authority(), program: combo_amm::ID, admin: by.pubkey(), config }.to_account_metas(None),
         data: combo_amm::instruction::SetAdmin { new_admin: to }.data(),
     };
 

@@ -25,6 +25,7 @@ fn apply_void(c: &mut Cluster, reason: u8, now: i64) -> (u64, u64) {
 // -------------------------------------------------------------------------
 
 #[derive(Accounts)]
+#[event_cpi]
 pub struct CloseCluster<'info> {
     #[account(mut)]
     pub cluster: AccountLoader<'info, Cluster>,
@@ -35,7 +36,7 @@ pub fn close_cluster(ctx: Context<CloseCluster>) -> Result<()> {
     require!(c.status == status::OPEN, AmmError::WrongStatus);
     require!(Clock::get()?.unix_timestamp >= c.close_time, AmmError::TooEarly);
     c.status = status::CLOSED;
-    emit!(ClusterClosed { cluster: ctx.accounts.cluster.key() });
+    emit_cpi!(ClusterClosed { cluster: ctx.accounts.cluster.key() });
     Ok(())
 }
 
@@ -44,6 +45,7 @@ pub fn close_cluster(ctx: Context<CloseCluster>) -> Result<()> {
 // -------------------------------------------------------------------------
 
 #[derive(Accounts)]
+#[event_cpi]
 pub struct ResolveCluster<'info> {
     #[account(seeds = [CONFIG_SEED], bump = config.bump)]
     pub config: Account<'info, Config>,
@@ -117,11 +119,11 @@ pub fn resolve_cluster<'info>(ctx: Context<'info, ResolveCluster<'info>>) -> Res
             c.realized_state = w as u16;
             c.status = status::SETTLED;
             c.resolved_at = now;
-            emit!(ClusterSettled { cluster: key, realized_state: w as u16, reserved, lp_pool: c.lp_payout_pool });
+            emit_cpi!(ClusterSettled { cluster: key, realized_state: w as u16, reserved, lp_pool: c.lp_payout_pool });
         }
         Verdict::Void(reason) => {
             let (refund_pool, lp_pool) = apply_void(&mut c, reason, now);
-            emit!(ClusterVoided { cluster: key, reason, refund_pool, lp_pool });
+            emit_cpi!(ClusterVoided { cluster: key, reason, refund_pool, lp_pool });
         }
     }
     Ok(())
@@ -132,6 +134,7 @@ pub fn resolve_cluster<'info>(ctx: Context<'info, ResolveCluster<'info>>) -> Res
 // -------------------------------------------------------------------------
 
 #[derive(Accounts)]
+#[event_cpi]
 pub struct VoidCluster<'info> {
     #[account(mut)]
     pub cluster: AccountLoader<'info, Cluster>,
@@ -153,6 +156,6 @@ pub fn void_cluster(ctx: Context<VoidCluster>) -> Result<()> {
         _ => return err!(AmmError::WrongStatus),
     };
     let (refund_pool, lp_pool) = apply_void(&mut c, reason, now);
-    emit!(ClusterVoided { cluster: ctx.accounts.cluster.key(), reason, refund_pool, lp_pool });
+    emit_cpi!(ClusterVoided { cluster: ctx.accounts.cluster.key(), reason, refund_pool, lp_pool });
     Ok(())
 }

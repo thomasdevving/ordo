@@ -31,6 +31,12 @@ export const programDataAddress = (program: Address = PROGRAM_ID) =>
 export const mirrorLedgerAddress = (source: Address) =>
   pda([text("ledger"), enc.encode(source) as Uint8Array], LEDGER_MIRROR_PROGRAM_ID);
 export const mirrorConfigAddress = () => pda([text("mirror-config")], LEDGER_MIRROR_PROGRAM_ID);
+/** Pending settlement for a mirror, open during the challenge window. */
+export const proposalAddress = (source: Address) =>
+  pda([text("proposal"), enc.encode(source) as Uint8Array], LEDGER_MIRROR_PROGRAM_ID);
+/** Pyth settlement rule for a mirror (crypto legs). */
+export const oracleAddress = (source: Address) =>
+  pda([text("oracle"), enc.encode(source) as Uint8Array], LEDGER_MIRROR_PROGRAM_ID);
 
 /** Associated token account (the wallet's default account for a mint). */
 export const associatedTokenAddress = (owner: Address, mint: Address, tokenProgram: Address = TOKEN_PROGRAM_ID) =>

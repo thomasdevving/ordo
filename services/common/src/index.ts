@@ -15,7 +15,8 @@ import {
   type Instruction,
   type KeyPairSigner,
 } from "@solana/kit";
-import { ix } from "@predictorial/sdk";
+import { fetchRaw, ix, LEDGER, mirror, mirrorLedgerAddress, proposalAddress } from "@predictorial/sdk";
+import type { Address } from "@solana/kit";
 
 export interface Env {
   rpcUrl: string;
@@ -129,3 +130,28 @@ export function arg(name: string, fallback?: string): string | undefined {
 }
 
 export const flag = (name: string) => process.argv.includes(`--${name}`);
+
+export type SettleStep = "proposed" | "waiting" | "finalized" | "settled" | "disputed";
+
+/**
+ * One step of settling a mirror: propose the result, then (on a later call,
+ * once the challenge window has passed) finalize it. Safe to call every tick.
+ * "disputed" means an open proposal says something else; the upgrade
+ * authority has to challenge it before a new one can go in.
+ */
+export async function settleMirror(conn: Connection, relayer: KeyPairSigner, source: Address, result: "Y" | "N" | "S"): Promise<SettleStep> {
+  const data = await fetchRaw(conn.rpc, await mirrorLedgerAddress(source));
+  if (!data) throw new Error(`no mirror for ${source}`);
+  if (data[LEDGER.settledFlagOffset] !== 0) return "settled";
+  const raw = await fetchRaw(conn.rpc, await proposalAddress(source));
+  if (!raw) {
+    await send(conn, relayer, [await mirror.proposeResult(relayer, source, result)]);
+    return "proposed";
+  }
+  const p = mirror.decodeProposal(raw);
+  if (p.result !== result) return "disputed";
+  // Small margin over the window: the cluster clock can trail wall time.
+  if (Date.now() / 1000 < Number(p.proposedAt) + mirror.CHALLENGE_SECONDS + 10) return "waiting";
+  await send(conn, relayer, [await mirror.finalizeResult(source, p.proposer)]);
+  return "finalized";
+}

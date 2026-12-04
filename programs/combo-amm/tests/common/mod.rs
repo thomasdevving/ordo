@@ -264,6 +264,11 @@ pub struct ClusterHandle {
     pub legs: Vec<usize>,
 }
 
+/// Anchor's event authority PDA, which signs the program's self-CPI for each event.
+pub fn event_authority() -> Pubkey {
+    Pubkey::find_program_address(&[b"__event_authority"], &combo_amm::ID).0
+}
+
 pub fn cluster_address(creator: &Pubkey, id: u64) -> Pubkey {
     Pubkey::find_program_address(&[CLUSTER_SEED, creator.as_ref(), &id.to_le_bytes()], &combo_amm::ID).0
 }
@@ -312,7 +317,7 @@ impl Env {
         self.svm.airdrop(&keeper.pubkey(), 1_000_000_000).unwrap();
         let key = cluster_address(&creator.pubkey(), id);
         let vault = vault_address(&key);
-        let mut accounts = combo_amm::accounts::CreateCluster {
+        let mut accounts = combo_amm::accounts::CreateCluster { event_authority: event_authority(), program: combo_amm::ID,
             creator: creator.pubkey(),
             config: self.config,
             cluster: key,
@@ -365,7 +370,7 @@ impl Env {
     pub fn update_base(&mut self, cluster: &Pubkey, authority: &Keypair, offset: u16, values: Vec<u64>) -> TxResult {
         let ix = Instruction {
             program_id: combo_amm::ID,
-            accounts: combo_amm::accounts::UpdateBase { authority: authority.pubkey(), cluster: *cluster }
+            accounts: combo_amm::accounts::UpdateBase { event_authority: event_authority(), program: combo_amm::ID, authority: authority.pubkey(), cluster: *cluster }
                 .to_account_metas(None),
             data: combo_amm::instruction::UpdateBase { offset, values }.data(),
         };
@@ -375,7 +380,7 @@ impl Env {
     pub fn deposit(&mut self, cluster: &ClusterHandle, owner: &Keypair, owner_token: &Pubkey, amount: u64) -> TxResult {
         let ix = Instruction {
             program_id: combo_amm::ID,
-            accounts: combo_amm::accounts::DepositLiquidity {
+            accounts: combo_amm::accounts::DepositLiquidity { event_authority: event_authority(), program: combo_amm::ID,
                 owner: owner.pubkey(),
                 cluster: cluster.key,
                 lp_position: lp_address(&cluster.key, &owner.pubkey()),
@@ -394,7 +399,7 @@ impl Env {
     pub fn open(&mut self, cluster: &ClusterHandle) -> TxResult {
         let ix = Instruction {
             program_id: combo_amm::ID,
-            accounts: combo_amm::accounts::OpenCluster { creator: cluster.creator.pubkey(), cluster: cluster.key }
+            accounts: combo_amm::accounts::OpenCluster { event_authority: event_authority(), program: combo_amm::ID, creator: cluster.creator.pubkey(), cluster: cluster.key }
                 .to_account_metas(None),
             data: combo_amm::instruction::OpenCluster {}.data(),
         };
@@ -417,7 +422,7 @@ impl Env {
     ) -> TxResult {
         let ix = Instruction {
             program_id: combo_amm::ID,
-            accounts: combo_amm::accounts::Trade {
+            accounts: combo_amm::accounts::Trade { event_authority: event_authority(), program: combo_amm::ID,
                 trader: trader.pubkey(),
                 config: self.config,
                 cluster: cluster.key,
@@ -452,14 +457,14 @@ impl Env {
         self.svm.airdrop(&payer.pubkey(), 1_000_000_000).unwrap();
         let ix = Instruction {
             program_id: combo_amm::ID,
-            accounts: combo_amm::accounts::CloseCluster { cluster: cluster.key }.to_account_metas(None),
+            accounts: combo_amm::accounts::CloseCluster { event_authority: event_authority(), program: combo_amm::ID, cluster: cluster.key }.to_account_metas(None),
             data: combo_amm::instruction::CloseCluster {}.data(),
         };
         self.send(&[ix], &[&payer])
     }
 
     pub fn resolve(&mut self, cluster: &ClusterHandle) -> TxResult {
-        let mut accounts = combo_amm::accounts::ResolveCluster { config: self.config, cluster: cluster.key }
+        let mut accounts = combo_amm::accounts::ResolveCluster { event_authority: event_authority(), program: combo_amm::ID, config: self.config, cluster: cluster.key }
             .to_account_metas(None);
         for &l in &cluster.legs {
             accounts.push(AccountMeta::new_readonly(self.legs[l].leg, false));
@@ -484,7 +489,7 @@ impl Env {
         self.svm.airdrop(&payer.pubkey(), 1_000_000_000).unwrap();
         let ix = Instruction {
             program_id: combo_amm::ID,
-            accounts: combo_amm::accounts::VoidCluster { cluster: cluster.key }.to_account_metas(None),
+            accounts: combo_amm::accounts::VoidCluster { event_authority: event_authority(), program: combo_amm::ID, cluster: cluster.key }.to_account_metas(None),
             data: combo_amm::instruction::VoidCluster {}.data(),
         };
         self.send(&[ix], &[&payer])
@@ -493,7 +498,7 @@ impl Env {
     pub fn claim(&mut self, cluster: &ClusterHandle, owner: &Keypair, owner_token: &Pubkey, set: OutcomeSet) -> TxResult {
         let ix = Instruction {
             program_id: combo_amm::ID,
-            accounts: combo_amm::accounts::Claim {
+            accounts: combo_amm::accounts::Claim { event_authority: event_authority(), program: combo_amm::ID,
                 owner: owner.pubkey(),
                 cluster: cluster.key,
                 position: position_address(&cluster.key, &owner.pubkey(), &set),
@@ -511,7 +516,7 @@ impl Env {
     pub fn withdraw_lp(&mut self, cluster: &ClusterHandle, owner: &Keypair, owner_token: &Pubkey) -> TxResult {
         let ix = Instruction {
             program_id: combo_amm::ID,
-            accounts: combo_amm::accounts::WithdrawLp {
+            accounts: combo_amm::accounts::WithdrawLp { event_authority: event_authority(), program: combo_amm::ID,
                 owner: owner.pubkey(),
                 cluster: cluster.key,
                 lp_position: lp_address(&cluster.key, &owner.pubkey()),

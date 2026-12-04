@@ -9,6 +9,9 @@ export interface KalshiMarket {
   title: string;
   yesSubTitle: string;
   floorStrike: number | null;
+  capStrike: number | null;
+  /** "greater", "between", "less", ... as Kalshi names it. */
+  strikeType: string;
   bid: number | null;
   ask: number | null;
   /** Mid of a two-sided book, else the last trade; null when neither is usable. */
@@ -48,6 +51,8 @@ export function parseKalshiMarket(json: unknown): KalshiMarket {
     title: String(m.title ?? ""),
     yesSubTitle: String(m.yes_sub_title ?? ""),
     floorStrike: num(m.floor_strike),
+    capStrike: num(m.cap_strike),
+    strikeType: String(m.strike_type ?? ""),
     bid,
     ask,
     mid,

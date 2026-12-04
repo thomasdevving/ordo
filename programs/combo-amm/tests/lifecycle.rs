@@ -172,7 +172,7 @@ fn layout_change_voids_but_wrong_account_errors() {
 
     // Passing a different ledger is rejected outright.
     let mut accounts = anchor_lang::ToAccountMetas::to_account_metas(
-        &combo_amm::accounts::ResolveCluster { config: env.config, cluster: c.key },
+        &combo_amm::accounts::ResolveCluster { event_authority: common::event_authority(), program: combo_amm::ID, config: env.config, cluster: c.key },
         None,
     );
     let fake = Pubkey::new_unique();

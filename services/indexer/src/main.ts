@@ -1,27 +1,44 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { eventsFromLogs, PROGRAM_ID } from "@predictorial/sdk";
-import { arg, connect, every, log } from "@predictorial/service-common";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { eventLinesFromTransaction, eventsFromLogs, PROGRAM_ID } from "@predictorial/sdk";
+import { arg, connect, log, sleep } from "@predictorial/service-common";
 import type { Signature } from "@solana/kit";
 import { serve } from "./api";
 import { Store } from "./store";
 
 // Follows the program's transactions, folds their events into a Store and
-// serves it over HTTP (see api.ts for the routes).
+// serves it over HTTP (see api.ts for the routes). A websocket log
+// subscription wakes the poller as soon as the program runs; the interval is
+// the fallback when the socket drops. Events come from emit_cpi inner
+// instructions, so a long log can't truncate them.
 //
 //   indexer [--port 8787] [--interval 5] [--snapshot indexer.json]
+//   DATA_DIR=/data puts the snapshot on a volume so restarts don't replay history.
 
 const conn = connect();
 const store = new Store();
 const port = Number(arg("port", "8787"));
-const snapshot = arg("snapshot");
+const snapshot = arg("snapshot") ?? (process.env.DATA_DIR ? `${process.env.DATA_DIR}/indexer.json` : undefined);
 
+type Saved = [sig: string, slot: number, time: number, eventLines: string[]];
+const raw: Saved[] = [];
 if (snapshot && existsSync(snapshot)) {
-  const saved = JSON.parse(readFileSync(snapshot, "utf8")) as { sigs: [string, number, number, string[]][] };
-  for (const [sig, slot, time, logs] of saved.sigs) store.applyTransaction(sig, slot, time, eventsFromLogs(logs));
+  const saved = JSON.parse(readFileSync(snapshot, "utf8")) as { sigs: Saved[] };
+  for (const row of saved.sigs) {
+    store.applyTransaction(row[0], row[1], row[2], eventsFromLogs(row[3]));
+    raw.push(row);
+  }
   store.lastSignature = saved.sigs.at(-1)?.[0] ?? null;
   log("indexer", "snapshot loaded", { transactions: saved.sigs.length });
 }
-const raw: [string, number, number, string[]][] = [];
+
+function save() {
+  if (!snapshot) return;
+  mkdirSync(dirname(snapshot), { recursive: true });
+  const tmp = `${snapshot}.tmp`;
+  writeFileSync(tmp, JSON.stringify({ sigs: raw }));
+  renameSync(tmp, snapshot); // atomic: a crash mid-write leaves the old file
+}
 
 async function poll() {
   // Walk back from the tip to the last signature we know, then apply oldest first.
@@ -43,17 +60,43 @@ async function poll() {
     const tx = await conn.rpc
       .getTransaction(s.signature as Signature, { maxSupportedTransactionVersion: 0, commitment: "confirmed", encoding: "json" })
       .send();
-    const logs = (tx?.meta?.logMessages ?? []) as string[];
-    store.applyTransaction(s.signature, s.slot, s.blockTime ?? 0, eventsFromLogs(logs));
-    raw.push([s.signature, s.slot, s.blockTime ?? 0, logs.filter((l) => l.startsWith("Program data: "))]);
+    const lines = tx ? eventLinesFromTransaction(tx as unknown as Parameters<typeof eventLinesFromTransaction>[0], PROGRAM_ID) : [];
+    store.applyTransaction(s.signature, s.slot, s.blockTime ?? 0, eventsFromLogs(lines));
+    raw.push([s.signature, s.slot, s.blockTime ?? 0, lines]);
     store.lastSignature = s.signature;
   }
   if (fresh.length) {
     log("indexer", "indexed", { transactions: fresh.length, trades: store.trades.length });
-    if (snapshot) writeFileSync(snapshot, JSON.stringify({ sigs: raw }));
+    save();
+  }
+}
+
+// Wake the poller when the program logs anything; reconnect with backoff.
+let wake: () => void = () => {};
+async function listen() {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const abort = new AbortController();
+      const stream = await conn.subs.logsNotifications({ mentions: [PROGRAM_ID] }, { commitment: "confirmed" }).subscribe({ abortSignal: abort.signal });
+      log("indexer", "websocket subscribed");
+      attempt = 0;
+      for await (const _ of stream) wake();
+    } catch (e) {
+      log("indexer", "websocket dropped", { error: String(e instanceof Error ? e.message : e) });
+    }
+    await sleep(Math.min(60_000, 2_000 * 2 ** attempt));
   }
 }
 
 serve(port, conn.rpc, store);
 log("indexer", "listening", { port });
-await every(Number(arg("interval", "5")) * 1000, "indexer", poll);
+void listen();
+const intervalMs = Number(arg("interval", "5")) * 1000;
+for (;;) {
+  try {
+    await poll();
+  } catch (e) {
+    log("indexer", "tick failed", { error: String(e instanceof Error ? e.message : e) });
+  }
+  await Promise.race([sleep(intervalMs), new Promise<void>((r) => (wake = r))]);
+}

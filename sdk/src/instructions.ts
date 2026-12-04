@@ -1,6 +1,6 @@
 import { AccountRole, type Address, type Instruction, type TransactionSigner } from "@solana/kit";
 import { tickerBytes, Writer } from "./bytes";
-import { DEFAULT_PARAMS, PROGRAM_ID, SYSTEM_PROGRAM_ID, TOKEN_PROGRAM_ID, type ClusterParams } from "./constants";
+import { DEFAULT_PARAMS, EVENT_AUTHORITY, PROGRAM_ID, SYSTEM_PROGRAM_ID, TOKEN_PROGRAM_ID, type ClusterParams } from "./constants";
 import idl from "./idl/combo_amm.json";
 import { OutcomeSet } from "./outcome";
 import { clusterAddress, configAddress, legAddress, lpAddress, positionAddress, programDataAddress, vaultAddress } from "./pda";
@@ -18,6 +18,8 @@ const signer = (s: SignerLike, writable = true): Meta => ({
 });
 const w = (a: Address): Meta => ({ address: a, role: AccountRole.WRITABLE });
 const r = (a: Address): Meta => ({ address: a, role: AccountRole.READONLY });
+/** Instructions that emit events end with Anchor's event authority and the program (emit_cpi). */
+const ev: Meta[] = [r(EVENT_AUTHORITY), r(PROGRAM_ID)];
 
 function ix(name: string, accounts: Meta[], body: (wr: Writer) => void = () => {}): Instruction {
   const wr = new Writer().bytes(DISC[name]);
@@ -80,7 +82,7 @@ export async function registerLeg(a: {
 
 /** Hands the admin role (leg registration) to another key; signed by the current admin. */
 export async function setAdmin(a: { admin: SignerLike; newAdmin: Address }): Promise<Instruction> {
-  return ix("set_admin", [signer(a.admin, false), w(await configAddress())], (wr) => wr.address(a.newAdmin));
+  return ix("set_admin", [signer(a.admin, false), w(await configAddress()), ...ev], (wr) => wr.address(a.newAdmin));
 }
 
 export async function createCluster(a: {
@@ -108,6 +110,7 @@ export async function createCluster(a: {
       r(a.mint),
       r(a.tokenProgram ?? TOKEN_PROGRAM_ID),
       r(SYSTEM_PROGRAM_ID),
+      ...ev,
       ...legs.map(r),
     ],
     (wr) => {
@@ -121,7 +124,7 @@ export async function createCluster(a: {
 }
 
 export function updateBase(a: { authority: SignerLike; cluster: Address; offset: number; values: bigint[] }): Instruction {
-  return ix("update_base", [signer(a.authority, false), w(a.cluster)], (wr) => wr.u16(a.offset).vecU64(a.values));
+  return ix("update_base", [signer(a.authority, false), w(a.cluster), ...ev], (wr) => wr.u16(a.offset).vecU64(a.values));
 }
 
 /** Split a full base vector into update_base calls of at most `chunk` entries. */
@@ -153,13 +156,14 @@ export async function depositLiquidity(a: {
       r(a.mint),
       r(a.tokenProgram ?? TOKEN_PROGRAM_ID),
       r(SYSTEM_PROGRAM_ID),
+      ...ev,
     ],
     (wr) => wr.u64(a.amount),
   );
 }
 
 export function openCluster(a: { creator: SignerLike; cluster: Address }): Instruction {
-  return ix("open_cluster", [signer(a.creator, false), w(a.cluster)]);
+  return ix("open_cluster", [signer(a.creator, false), w(a.cluster), ...ev]);
 }
 
 export async function trade(a: {
@@ -193,6 +197,7 @@ export async function trade(a: {
       r(a.mint),
       r(a.tokenProgram ?? TOKEN_PROGRAM_ID),
       r(SYSTEM_PROGRAM_ID),
+      ...ev,
     ],
     (wr) => {
       a.set.words.forEach((x) => wr.u64(x));
@@ -202,17 +207,17 @@ export async function trade(a: {
 }
 
 export function closeCluster(cluster: Address): Instruction {
-  return ix("close_cluster", [w(cluster)]);
+  return ix("close_cluster", [w(cluster), ...ev]);
 }
 
 export async function resolveCluster(a: { cluster: Address; legLedgers: Address[] }): Promise<Instruction> {
   const rest: Meta[] = [];
   for (const ledger of a.legLedgers) rest.push(r(await legAddress(ledger)), r(ledger));
-  return ix("resolve_cluster", [r(await configAddress()), w(a.cluster), ...rest]);
+  return ix("resolve_cluster", [r(await configAddress()), w(a.cluster), ...ev, ...rest]);
 }
 
 export function voidCluster(cluster: Address): Instruction {
-  return ix("void_cluster", [w(cluster)]);
+  return ix("void_cluster", [w(cluster), ...ev]);
 }
 
 export async function claim(a: {
@@ -232,6 +237,7 @@ export async function claim(a: {
     w(a.ownerToken),
     r(a.mint),
     r(a.tokenProgram ?? TOKEN_PROGRAM_ID),
+    ...ev,
   ]);
 }
 
@@ -251,6 +257,7 @@ export async function withdrawLp(a: {
     w(a.ownerToken),
     r(a.mint),
     r(a.tokenProgram ?? TOKEN_PROGRAM_ID),
+    ...ev,
   ]);
 }
 

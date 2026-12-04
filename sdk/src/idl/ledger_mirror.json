@@ -8,6 +8,67 @@
   },
   "instructions": [
     {
+      "name": "challenge_result",
+      "docs": [
+        "The program's upgrade authority strikes a proposal inside its window."
+      ],
+      "discriminator": [
+        62,
+        59,
+        36,
+        3,
+        171,
+        25,
+        241,
+        163
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "proposal",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  111,
+                  112,
+                  111,
+                  115,
+                  97,
+                  108
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "source"
+              }
+            ]
+          }
+        },
+        {
+          "name": "program",
+          "address": "6wGrPDQSWTPToFXg4fTUTqbbyoQM7J8cojmroqMFoZYk"
+        },
+        {
+          "name": "program_data"
+        }
+      ],
+      "args": [
+        {
+          "name": "source",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
       "name": "create_mirror",
       "docs": [
         "Create the 568-byte mirror of `source` (a mainnet DFlow ledger address)."
@@ -92,6 +153,82 @@
       ]
     },
     {
+      "name": "finalize_result",
+      "docs": [
+        "Anyone writes an unchallenged proposal into the mirror once its window is over."
+      ],
+      "discriminator": [
+        217,
+        193,
+        113,
+        98,
+        13,
+        191,
+        186,
+        78
+      ],
+      "accounts": [
+        {
+          "name": "proposer",
+          "writable": true
+        },
+        {
+          "name": "proposal",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  111,
+                  112,
+                  111,
+                  115,
+                  97,
+                  108
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "source"
+              }
+            ]
+          }
+        },
+        {
+          "name": "mirror",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  101,
+                  100,
+                  103,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "source"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "source",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
       "name": "init_mirror_config",
       "discriminator": [
         246,
@@ -155,6 +292,255 @@
       ]
     },
     {
+      "name": "propose_result",
+      "docs": [
+        "The relayer proposes a result (Y, N or S). It lands only after the",
+        "challenge window, and never for a leg that settles from Pyth."
+      ],
+      "discriminator": [
+        7,
+        96,
+        132,
+        38,
+        128,
+        145,
+        133,
+        242
+      ],
+      "accounts": [
+        {
+          "name": "relayer",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  105,
+                  114,
+                  114,
+                  111,
+                  114,
+                  45,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "mirror",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  101,
+                  100,
+                  103,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "source"
+              }
+            ]
+          }
+        },
+        {
+          "name": "proposal",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  111,
+                  112,
+                  111,
+                  115,
+                  97,
+                  108
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "source"
+              }
+            ]
+          }
+        },
+        {
+          "name": "oracle",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  111,
+                  114,
+                  97,
+                  99,
+                  108,
+                  101
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "source"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "source",
+          "type": "pubkey"
+        },
+        {
+          "name": "result",
+          "type": "u8"
+        }
+      ]
+    },
+    {
+      "name": "register_oracle",
+      "docs": [
+        "Bind a price leg to a Pyth feed and its strike, before it can settle."
+      ],
+      "discriminator": [
+        176,
+        200,
+        234,
+        37,
+        199,
+        129,
+        164,
+        111
+      ],
+      "accounts": [
+        {
+          "name": "relayer",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  105,
+                  114,
+                  114,
+                  111,
+                  114,
+                  45,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "mirror",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  101,
+                  100,
+                  103,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "source"
+              }
+            ]
+          }
+        },
+        {
+          "name": "oracle",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  111,
+                  114,
+                  97,
+                  99,
+                  108,
+                  101
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "source"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "source",
+          "type": "pubkey"
+        },
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "OracleArgs"
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "set_relayer",
       "discriminator": [
         23,
@@ -209,9 +595,84 @@
       ]
     },
     {
+      "name": "settle_from_pyth",
+      "docs": [
+        "Anyone settles a price leg from a fully verified Pyth price update",
+        "published in the window right after the settle time."
+      ],
+      "discriminator": [
+        4,
+        135,
+        216,
+        47,
+        83,
+        219,
+        99,
+        191
+      ],
+      "accounts": [
+        {
+          "name": "oracle",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  111,
+                  114,
+                  97,
+                  99,
+                  108,
+                  101
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "source"
+              }
+            ]
+          }
+        },
+        {
+          "name": "mirror",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  101,
+                  100,
+                  103,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "source"
+              }
+            ]
+          }
+        },
+        {
+          "name": "price_update"
+        }
+      ],
+      "args": [
+        {
+          "name": "source",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
       "name": "write_mirror",
       "docs": [
-        "Overwrite bytes of a mirror with what the relayer read from mainnet."
+        "Overwrite bytes of a mirror with what the relayer read from mainnet.",
+        "The result byte and settled flag can't be changed this way, and a",
+        "settled mirror can't be changed at all."
       ],
       "discriminator": [
         41,
@@ -309,6 +770,32 @@
         157,
         21
       ]
+    },
+    {
+      "name": "OracleSpec",
+      "discriminator": [
+        224,
+        211,
+        128,
+        137,
+        65,
+        38,
+        167,
+        247
+      ]
+    },
+    {
+      "name": "Proposal",
+      "discriminator": [
+        26,
+        94,
+        189,
+        187,
+        116,
+        136,
+        53,
+        33
+      ]
     }
   ],
   "events": [
@@ -337,6 +824,71 @@
         172,
         255
       ]
+    },
+    {
+      "name": "OracleRegistered",
+      "discriminator": [
+        97,
+        225,
+        241,
+        71,
+        180,
+        49,
+        38,
+        60
+      ]
+    },
+    {
+      "name": "OracleSettled",
+      "discriminator": [
+        248,
+        48,
+        158,
+        198,
+        202,
+        14,
+        117,
+        112
+      ]
+    },
+    {
+      "name": "ResultChallenged",
+      "discriminator": [
+        221,
+        74,
+        171,
+        75,
+        157,
+        103,
+        164,
+        252
+      ]
+    },
+    {
+      "name": "ResultFinalized",
+      "discriminator": [
+        252,
+        30,
+        191,
+        73,
+        224,
+        236,
+        190,
+        0
+      ]
+    },
+    {
+      "name": "ResultProposed",
+      "discriminator": [
+        216,
+        229,
+        56,
+        182,
+        48,
+        192,
+        53,
+        251
+      ]
     }
   ],
   "errors": [
@@ -354,6 +906,61 @@
       "code": 6002,
       "name": "NotAMirror",
       "msg": "Account is not a ledger mirror"
+    },
+    {
+      "code": 6003,
+      "name": "Settled",
+      "msg": "This mirror is settled and can no longer change"
+    },
+    {
+      "code": 6004,
+      "name": "ResultNeedsProposal",
+      "msg": "Results go through propose_result, not write_mirror"
+    },
+    {
+      "code": 6005,
+      "name": "BadResult",
+      "msg": "Result must be Y, N or S"
+    },
+    {
+      "code": 6006,
+      "name": "OracleLeg",
+      "msg": "This leg settles from Pyth; results can't be proposed for it"
+    },
+    {
+      "code": 6007,
+      "name": "WindowOver",
+      "msg": "The challenge window for this proposal is over"
+    },
+    {
+      "code": 6008,
+      "name": "InWindow",
+      "msg": "The challenge window is still open"
+    },
+    {
+      "code": 6009,
+      "name": "BadStrike",
+      "msg": "Invalid strike for this strike type"
+    },
+    {
+      "code": 6010,
+      "name": "BadPriceUpdate",
+      "msg": "Not a fully verified Pyth price update"
+    },
+    {
+      "code": 6011,
+      "name": "WrongFeed",
+      "msg": "Price update is for a different feed"
+    },
+    {
+      "code": 6012,
+      "name": "OutsideWindow",
+      "msg": "Price update was not published in the settlement window"
+    },
+    {
+      "code": 6013,
+      "name": "LowConfidence",
+      "msg": "Price confidence interval is too wide to settle on"
     }
   ],
   "types": [
@@ -405,6 +1012,234 @@
           {
             "name": "len",
             "type": "u16"
+          }
+        ]
+      }
+    },
+    {
+      "name": "OracleArgs",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "feed_id",
+            "docs": [
+              "Pyth price feed id (not the account address)."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "strike_type",
+            "type": "u8"
+          },
+          {
+            "name": "floor",
+            "type": {
+              "option": "i64"
+            }
+          },
+          {
+            "name": "cap",
+            "type": {
+              "option": "i64"
+            }
+          },
+          {
+            "name": "expo",
+            "docs": [
+              "Exponent of floor and cap: price = value * 10^expo."
+            ],
+            "type": "i32"
+          },
+          {
+            "name": "settle_time",
+            "docs": [
+              "The moment the market is decided (unix seconds)."
+            ],
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "OracleRegistered",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "source",
+            "type": "pubkey"
+          },
+          {
+            "name": "feed_id",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "settle_time",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "OracleSettled",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "source",
+            "type": "pubkey"
+          },
+          {
+            "name": "price",
+            "type": "i64"
+          },
+          {
+            "name": "expo",
+            "type": "i32"
+          },
+          {
+            "name": "publish_time",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "OracleSpec",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "source",
+            "type": "pubkey"
+          },
+          {
+            "name": "feed_id",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "strike_type",
+            "type": "u8"
+          },
+          {
+            "name": "floor",
+            "type": "i64"
+          },
+          {
+            "name": "cap",
+            "type": "i64"
+          },
+          {
+            "name": "expo",
+            "type": "i32"
+          },
+          {
+            "name": "settle_time",
+            "type": "i64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Proposal",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "source",
+            "type": "pubkey"
+          },
+          {
+            "name": "proposer",
+            "type": "pubkey"
+          },
+          {
+            "name": "result",
+            "type": "u8"
+          },
+          {
+            "name": "proposed_at",
+            "type": "i64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ResultChallenged",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "source",
+            "type": "pubkey"
+          },
+          {
+            "name": "result",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ResultFinalized",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "source",
+            "type": "pubkey"
+          },
+          {
+            "name": "result",
+            "type": "u8"
+          },
+          {
+            "name": "by_oracle",
+            "type": "bool"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ResultProposed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "source",
+            "type": "pubkey"
+          },
+          {
+            "name": "result",
+            "type": "u8"
+          },
+          {
+            "name": "finalizes_at",
+            "type": "i64"
           }
         ]
       }

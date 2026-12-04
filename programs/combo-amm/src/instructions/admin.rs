@@ -82,6 +82,7 @@ pub fn register_leg(ctx: Context<RegisterLeg>, args: RegisterLegArgs) -> Result<
 }
 
 #[derive(Accounts)]
+#[event_cpi]
 pub struct SetAdmin<'info> {
     pub admin: Signer<'info>,
     #[account(mut, seeds = [CONFIG_SEED], bump = config.bump, has_one = admin @ AmmError::Unauthorized)]
@@ -92,7 +93,7 @@ pub struct SetAdmin<'info> {
 /// so the program's upgrade authority never has to run on a server.
 pub fn set_admin(ctx: Context<SetAdmin>, new_admin: Pubkey) -> Result<()> {
     let config = &mut ctx.accounts.config;
-    emit!(crate::events::AdminChanged { old_admin: config.admin, new_admin });
+    emit_cpi!(crate::events::AdminChanged { old_admin: config.admin, new_admin });
     config.admin = new_admin;
     Ok(())
 }

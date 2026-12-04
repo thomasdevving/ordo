@@ -21,7 +21,7 @@ custom-heap = []
 custom-panic = []
 
 [dependencies]
-anchor-lang = { version = "1.2.2", features = ["init-if-needed"] }
+anchor-lang = { version = "1.2.2", features = ["init-if-needed", "event-cpi"] }
 anchor-spl = { version = "1.2.2", default-features = false, features = ["solana-v3", "token", "token_2022"] }
 amm-math = { path = "../../crates/amm-math" }
 solana-sha256-hasher = "3"

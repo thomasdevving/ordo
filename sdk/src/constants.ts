@@ -2,6 +2,10 @@ import { address, type Address } from "@solana/kit";
 import idl from "./idl/combo_amm.json";
 
 export const PROGRAM_ID: Address = address(idl.address);
+/** PDA ["__event_authority"] of the program; signs the self-CPI that carries each event (emit_cpi). */
+export const EVENT_AUTHORITY: Address = address("D1hbZbQputSAryWxTTr2aLrknBFqSyYQj9FVJDyEa5Qr");
+/** Pyth's Solana receiver program: owner of every verified PriceUpdateV2 account. */
+export const PYTH_RECEIVER_PROGRAM_ID: Address = address("rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ");
 export const LEDGER_MIRROR_PROGRAM_ID: Address = address("6wGrPDQSWTPToFXg4fTUTqbbyoQM7J8cojmroqMFoZYk");
 export const DFLOW_PROGRAM_ID: Address = address("pReDicTmksnPfkfiz33ndSdbe2dY43KYPg4U2dbvHvb");
 export const TOKEN_PROGRAM_ID: Address = address("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");

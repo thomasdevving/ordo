@@ -31,6 +31,7 @@ pub struct TradeArgs {
 
 #[derive(Accounts)]
 #[instruction(args: TradeArgs)]
+#[event_cpi]
 pub struct Trade<'info> {
     #[account(mut)]
     pub trader: Signer<'info>,
@@ -294,7 +295,7 @@ pub fn trade(ctx: Context<Trade>, args: TradeArgs) -> Result<()> {
         }
     }
 
-    emit!(Traded {
+    emit_cpi!(Traded {
         cluster: cluster_key,
         owner: a.trader.key(),
         position: a.position.key(),

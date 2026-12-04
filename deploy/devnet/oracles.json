@@ -1,0 +1,18 @@
+[
+  {
+    "source": "6KeRLn9DaHHacAxzy7VMwJeMMRhwQkKaSwf3aeXeYWMx",
+    "ticker": "KXSOLD26-27JAN0100-T99.99",
+    "feed": "SOL/USD",
+    "feedId": "ef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d",
+    "priceAccount": "7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE",
+    "settleTime": "2027-01-01T05:00:00Z"
+  },
+  {
+    "source": "CHEMPtXQxn6iCbiXWiWKeBNHPyymkkodTaa6xHRk8xXv",
+    "ticker": "KXBTCY-27JAN0100-B62500",
+    "feed": "BTC/USD",
+    "feedId": "e62df6c8b4a85fe1a67db44dc12de5db330f7ac66b72dc658afedf0f4a415b43",
+    "priceAccount": "4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo",
+    "settleTime": "2027-01-01T05:00:00Z"
+  }
+]

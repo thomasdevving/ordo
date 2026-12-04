@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { getBase58Decoder, getProgramDerivedAddress, type TransactionSigner } from "@solana/kit";
 import fixture from "./fixtures/cluster.json";
 import {
   applyFloor,
@@ -7,6 +8,12 @@ import {
   decodeCluster,
   decodePosition,
   eventsFromLogs,
+  eventLinesFromTransaction,
+  EVENT_AUTHORITY,
+  EVENT_IX_TAG,
+  mirror,
+  oracleAddress,
+  PROGRAM_ID,
   footballJoint,
   fitRates,
   gaussianCopulaJoint,
@@ -182,5 +189,40 @@ describe("ledger and blinks", () => {
     const wrapped = parseActionUrl(blinkUrl("https://combos.example/app", link));
     expect(wrapped.set.equals(link.set)).toBe(true);
     expect(actionUrl("https://combos.example/app", link)).toMatch(/^https:\/\/combos\.example\/app\/api\/actions\/combo\?/);
+  });
+});
+
+describe("emit_cpi events and the settlement mirror", () => {
+  it("derives the event authority PDA", async () => {
+    const [a] = await getProgramDerivedAddress({ programAddress: PROGRAM_ID, seeds: [new TextEncoder().encode("__event_authority")] });
+    expect(a).toBe(EVENT_AUTHORITY);
+  });
+
+  it("reads events carried in the self-CPI", () => {
+    const line = fixture.logs.find((l) => l.startsWith("Program data: "))!;
+    const event = Uint8Array.from(atob(line.slice(14)), (c) => c.charCodeAt(0));
+    const data = new Uint8Array(8 + event.length);
+    data.set(EVENT_IX_TAG);
+    data.set(event, 8);
+    const tx = {
+      meta: { logMessages: [], innerInstructions: [{ instructions: [{ programIdIndex: 1, data: getBase58Decoder().decode(data) }] }] },
+      transaction: { message: { accountKeys: ["11111111111111111111111111111111", PROGRAM_ID] } },
+    };
+    const lines = eventLinesFromTransaction(tx, PROGRAM_ID);
+    expect(lines).toEqual([line]);
+    expect(eventLinesFromTransaction(tx, "11111111111111111111111111111111")).toEqual([]);
+  });
+
+  it("encodes register_oracle like the program's OracleArgs", async () => {
+    const relayer = { address: "GFsQKMzbuiL6qkm7JdsYCpe74cfNyZE7HJp75cQagEro" } as unknown as TransactionSigner;
+    const source = "6KeRLn9DaHHacAxzy7VMwJeMMRhwQkKaSwf3aeXeYWMx" as Address;
+    const feedId = new Uint8Array(32).fill(7);
+    const out = await mirror.registerOracle(relayer, source, { feedId, strikeType: "between", floor: 6_000_000n, cap: 6_499_999n, expo: -2, settleTime: 1798779600n });
+    // disc 8 + source 32 + feed 32 + kind 1 + (1+8) + (1+8) + expo 4 + time 8
+    expect(out.data!.length).toBe(103);
+    expect(out.data![72]).toBe(1);
+    expect(out.accounts![3].address).toBe(await oracleAddress(source));
+    const none = await mirror.registerOracle(relayer, source, { feedId, strikeType: "greater", floor: 9999n, expo: -2, settleTime: 1n });
+    expect(none.data!.length).toBe(95);
   });
 });

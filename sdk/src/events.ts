@@ -1,7 +1,7 @@
 import { eq, Reader } from "./bytes";
 import idl from "./idl/combo_amm.json";
 import { OutcomeSet } from "./outcome";
-import type { Address } from "@solana/kit";
+import { getBase58Encoder, type Address } from "@solana/kit";
 
 const DISC: Record<string, number[]> = Object.fromEntries(idl.events.map((e) => [e.name, e.discriminator]));
 
@@ -79,6 +79,41 @@ export function decodeEvent(data: Uint8Array): ProgramEvent | null {
       return { name, cluster: r.address(), owner: r.address(), amount: r.u64() };
   }
   return null;
+}
+
+/** Anchor's EVENT_IX_TAG (0x1d9acb512ea545e4) in little-endian: prefix of the self-CPI that carries an event. */
+export const EVENT_IX_TAG = Uint8Array.from([0xe4, 0x45, 0xa5, 0x2e, 0x51, 0xcb, 0x9a, 0x1d]);
+
+interface TxLike {
+  meta?: {
+    logMessages?: readonly string[] | null;
+    innerInstructions?: readonly { instructions: readonly { programIdIndex: number; data: string }[] }[] | null;
+    loadedAddresses?: { writable: readonly string[]; readonly: readonly string[] } | null;
+  } | null;
+  transaction: { message: { accountKeys: readonly string[] } };
+}
+
+const base58 = (v: string) => getBase58Encoder().encode(v) as Uint8Array;
+const toBase64 = (b: Uint8Array) => btoa(String.fromCharCode(...b));
+
+/**
+ * Event payloads of one transaction as "Program data: <base64>" lines, whether the
+ * program logged them (emit!, older transactions) or carried them in a self-CPI
+ * (emit_cpi!, which can't be truncated out of the logs). Feed them to eventsFromLogs.
+ * Expects a getTransaction result with encoding "json".
+ */
+export function eventLinesFromTransaction(tx: TxLike, programId: string): string[] {
+  const out = (tx.meta?.logMessages ?? []).filter((l) => l.startsWith("Program data: "));
+  const keys = [...tx.transaction.message.accountKeys, ...(tx.meta?.loadedAddresses?.writable ?? []), ...(tx.meta?.loadedAddresses?.readonly ?? [])];
+  for (const group of tx.meta?.innerInstructions ?? []) {
+    for (const ixn of group.instructions) {
+      if (keys[ixn.programIdIndex] !== programId) continue;
+      const data = base58(ixn.data);
+      if (data.length < 16 || !eq(data.subarray(0, 8), EVENT_IX_TAG)) continue;
+      out.push(`Program data: ${toBase64(data.subarray(8))}`);
+    }
+  }
+  return out;
 }
 
 /** Events from a transaction's log messages ("Program data: <base64>"). */

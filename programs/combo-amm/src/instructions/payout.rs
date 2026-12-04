@@ -12,6 +12,7 @@ use anchor_spl::token_interface::{Mint, TokenAccount, TokenInterface};
 // -------------------------------------------------------------------------
 
 #[derive(Accounts)]
+#[event_cpi]
 pub struct Claim<'info> {
     #[account(mut)]
     pub owner: Signer<'info>,
@@ -66,7 +67,7 @@ pub fn claim(ctx: Context<Claim>) -> Result<()> {
         Some(&[seeds]),
     )?;
 
-    emit!(Claimed {
+    emit_cpi!(Claimed {
         cluster: ctx.accounts.cluster.key(),
         owner: pos.owner,
         position: pos.key(),
@@ -80,6 +81,7 @@ pub fn claim(ctx: Context<Claim>) -> Result<()> {
 // -------------------------------------------------------------------------
 
 #[derive(Accounts)]
+#[event_cpi]
 pub struct WithdrawLp<'info> {
     #[account(mut)]
     pub owner: Signer<'info>,
@@ -123,6 +125,6 @@ pub fn withdraw_lp(ctx: Context<WithdrawLp>) -> Result<()> {
         Some(&[seeds]),
     )?;
 
-    emit!(LiquidityWithdrawn { cluster: ctx.accounts.cluster.key(), owner: ctx.accounts.owner.key(), amount });
+    emit_cpi!(LiquidityWithdrawn { cluster: ctx.accounts.cluster.key(), owner: ctx.accounts.owner.key(), amount });
     Ok(())
 }

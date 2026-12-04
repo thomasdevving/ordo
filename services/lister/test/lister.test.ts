@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { LEAGUES, parseKalshiEvent, parseLedger, type KalshiEvent } from "@predictorial/sdk";
-import { openLedgerWrites, poolId, resultWrite, syntheticSource } from "../src/chain";
+import { openLedgerWrites, poolId, syntheticSource } from "../src/chain";
 import { generateKeyPairSigner } from "@solana/kit";
 import { Limits, transferChecked, transferSol } from "../src/faucet";
 import { kickoffOf, planNflRace, planPointsGame, planSoccerGame, siblings } from "../src/plan";
@@ -69,6 +69,8 @@ describe("NFL title race", () => {
     title: name,
     yesSubTitle: name,
     floorStrike: null,
+    capStrike: null,
+    strikeType: "",
     bid: mid,
     ask: mid,
     mid,
@@ -116,18 +118,12 @@ describe("game ledgers", () => {
     expect(poolId("KXNBAGAME-26DEC03WASMIA")).toBe(poolId("KXNBAGAME-26DEC03WASMIA"));
   });
 
-  it("writes ledgers the AMM reads as open, then settled", () => {
+  it("writes ledgers the AMM reads as open", () => {
     const source = syntheticSource("KXNBAGAME-26DEC03WASMIA-MIA");
     const data = new Uint8Array(568);
     for (const w of openLedgerWrites(source)) data.set(w.bytes, w.offset);
     expect(parseLedger(data)).toMatchObject({ yesMint: source, outcome: "pending", settled: 0 });
-
-    for (const [result, outcome, payout] of [["yes", "yes", 10_000], ["no", "no", 0], ["void", "unexpected", 0]] as const) {
-      const settled = data.slice();
-      const w = resultWrite(result);
-      settled.set(w.bytes, w.offset);
-      expect(parseLedger(settled)).toMatchObject({ outcome, settled: 1, yesPayout: payout });
-    }
+    // Results land through propose_result / finalize_result (see programs/ledger-mirror/tests).
   });
 });
 

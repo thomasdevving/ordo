@@ -17,7 +17,7 @@ import {
   parseLedger,
   toBaseVector,
 } from "@predictorial/sdk";
-import { log, send, type Connection } from "@predictorial/service-common";
+import { log, send, settleMirror, type Connection } from "@predictorial/service-common";
 import type { PoolPlan } from "./plan";
 
 const addrDec = getAddressDecoder();
@@ -46,16 +46,6 @@ export function openLedgerWrites(source: Address): { offset: number; bytes: Uint
     { offset: 0, bytes: tag },
     { offset: LEDGER.yesMintOffset, bytes: Uint8Array.from(addrEnc.encode(source)) },
   ];
-}
-
-/** Bytes from the result field on: result, settled flag, YES payout (1/10,000 of $1). */
-export function resultWrite(result: string): { offset: number; bytes: Uint8Array } {
-  const code = result === "yes" ? "Y" : result === "no" ? "N" : "S";
-  const bytes = new Uint8Array(LEDGER.len - LEDGER.resultOffset);
-  bytes[0] = code.charCodeAt(0);
-  bytes[LEDGER.settledFlagOffset - LEDGER.resultOffset] = 1;
-  new DataView(bytes.buffer).setUint32(LEDGER.payoutOffset - LEDGER.resultOffset, code === "Y" ? 10_000 : 0, true);
-  return { offset: LEDGER.resultOffset, bytes };
 }
 
 export interface Ctx {
@@ -134,13 +124,10 @@ export async function createPool(ctx: Ctx, plan: PoolPlan, deposit: bigint): Pro
 export async function postResult(ctx: Ctx, ticker: string, ledger: Address, result: string): Promise<boolean> {
   const source = syntheticSource(ticker);
   if ((await mirrorLedgerAddress(source)) !== ledger) return false;
-  const data = await fetchRaw(ctx.conn.rpc, ledger);
-  const view = data && parseLedger(data);
-  if (!view || view.settled) return false;
-  const w = resultWrite(result);
-  await send(ctx.conn, ctx.operator, [await mirror.writeMirror(ctx.operator, source, w.offset, w.bytes)]);
-  log("lister", "result posted", { ticker, result, ledger });
-  return true;
+  // Results go through the mirror's challenge window: propose now, finalize on a later tick.
+  const step = await settleMirror(ctx.conn, ctx.operator, source, result === "yes" ? "Y" : result === "no" ? "N" : "S");
+  if (step !== "settled" && step !== "waiting") log("lister", `result ${step}`, { ticker, result, ledger });
+  return step === "finalized";
 }
 
 /** Take the operator's liquidity back out of pools that have settled or voided, so the stash keeps funding new games. */

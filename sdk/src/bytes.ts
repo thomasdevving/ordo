@@ -31,6 +31,11 @@ export class Writer {
     }
     return this;
   }
+  i32(v: number): this {
+    const b = new Uint8Array(4);
+    new DataView(b.buffer).setInt32(0, v, true);
+    return this.bytes(b);
+  }
   i64(v: bigint | number): this {
     return this.u64(BigInt.asUintN(64, BigInt(v)));
   }
@@ -78,6 +83,11 @@ export class Reader {
   u64(): bigint {
     const v = this.view.getBigUint64(this.offset, true);
     this.offset += 8;
+    return v;
+  }
+  i32(): number {
+    const v = this.view.getInt32(this.offset, true);
+    this.offset += 4;
     return v;
   }
   i64(): bigint {
