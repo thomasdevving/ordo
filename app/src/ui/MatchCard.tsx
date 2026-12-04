@@ -2,18 +2,23 @@ import { IconChevronRight } from "@tabler/icons-react";
 import { canBet, displayName, legLabel, shortLabel, teamsOf, type Market } from "../data/markets";
 import type { Pick } from "../sim/combo";
 import { href } from "../route";
+import type { ScoreLine } from "../data/sports";
 import { CategoryIcon, compactUsd, OddsButton, StatePill, TeamBadge } from "./bits";
+import { StarButton } from "./GamePage";
 
 interface Props {
   market: Market;
   now: number;
   picks: Pick[] | null;
   onPick: (market: Market, leg: number) => void;
+  score?: ScoreLine | null;
+  followed?: boolean;
+  onFollow?: () => void;
 }
 
 const SHOWN = 4;
 
-export function MatchCard({ market: m, now, picks, onPick }: Props) {
+export function MatchCard({ market: m, now, picks, onPick, score, followed = false, onFollow }: Props) {
   const teams = teamsOf(m);
   const open = canBet(m, now);
   const more = m.legs.length - SHOWN;
@@ -25,18 +30,26 @@ export function MatchCard({ market: m, now, picks, onPick }: Props) {
           <CategoryIcon category={m.category} size={16} />
           {m.category}
         </span>
-        <StatePill market={m} now={now} />
+        <span className="mcard-state">
+          {score?.state === "in" && <span className="mcard-clock live">{score.detail}</span>}
+          <StatePill market={m} now={now} />
+          {onFollow && <StarButton small on={followed} onClick={onFollow} label={followed ? "Stop following this game" : "Follow this game"} />}
+        </span>
       </header>
 
       <a className="mcard-body" href={link}>
         {teams ? (
           <ul className="teams">
-            {teams.map((t) => (
-              <li key={t}>
-                <TeamBadge name={t} />
-                <span>{t}</span>
-              </li>
-            ))}
+            {teams.map((t, i) => {
+              const sc = score && score.state !== "pre" ? score.teams[i] : null;
+              return (
+                <li key={t} className={sc?.winner ? "winner" : ""}>
+                  <TeamBadge name={t} />
+                  <span>{t}</span>
+                  {sc?.score != null && <b className="team-score">{sc.score}</b>}
+                </li>
+              );
+            })}
           </ul>
         ) : (
           <h3 className="mcard-title">{displayName(m)}</h3>

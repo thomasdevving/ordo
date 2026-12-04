@@ -40,7 +40,7 @@ export function poolName(tickers: string[], titles: Map<string, string>): string
  * good value when a refresh fails. Names and labels barely change, so a list
  * never waits on Kalshi for something it has seen before. Misses retry after `retryMs`.
  */
-export function staleWhileRevalidate<T>(fetchOne: (key: string) => Promise<T | null>, ttlMs: number, clock: () => number = Date.now, retryMs = 60_000) {
+export function staleWhileRevalidate<T>(fetchOne: (key: string) => Promise<T | null>, ttlMs: number, clock: () => number = Date.now, retryMs = 60_000, maxKeys = 5_000) {
   const store = new Map<string, { at: number; v: T | null }>();
   const loading = new Map<string, Promise<T | null>>();
   const load = (key: string) => {
@@ -51,7 +51,10 @@ export function staleWhileRevalidate<T>(fetchOne: (key: string) => Promise<T | n
         .then((v) => {
           const keep = v ?? store.get(key)?.v ?? null;
           // A miss (Kalshi rate-limiting a burst, say) is retried soon, not after the full TTL.
+          store.delete(key);
           store.set(key, { at: keep === null ? clock() - ttlMs + retryMs : clock(), v: keep });
+          // Keys that come and go (time windows) can't grow the map forever; the oldest write goes first.
+          if (store.size > maxKeys) store.delete(store.keys().next().value!);
           return keep;
         })
         .finally(() => loading.delete(key));
@@ -67,7 +70,50 @@ export function staleWhileRevalidate<T>(fetchOne: (key: string) => Promise<T | n
   };
 }
 
-export function marketsSource(rpc: Rpc, fetcher: typeof fetch = fetch, ttlMs = 30 * 60_000) {
+/**
+ * Limits requests to `concurrency` at a time with a gap after each, and
+ * retries once after a 429. Kalshi's public API refuses bursts, and a fresh
+ * indexer asks for hundreds of names at once.
+ */
+export function politeFetch(
+  fetcher: (url: string) => Promise<Response>,
+  { concurrency = 4, gapMs = 100, wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)) }: { concurrency?: number; gapMs?: number; wait?: (ms: number) => Promise<void> } = {},
+) {
+  let active = 0;
+  const queue: (() => void)[] = [];
+  const acquire = () =>
+    active < concurrency
+      ? (active++, Promise.resolve())
+      : new Promise<void>((r) =>
+          queue.push(() => {
+            active++;
+            r();
+          }),
+        );
+  const release = () => {
+    active--;
+    queue.shift()?.();
+  };
+  return async (url: string): Promise<Response> => {
+    await acquire();
+    try {
+      let res = await fetcher(url);
+      if (res.status === 429) {
+        await wait(1_500);
+        res = await fetcher(url);
+      }
+      return res;
+    } finally {
+      await wait(gapMs);
+      release();
+    }
+  };
+}
+
+/** One queue for every Kalshi request this process makes. */
+export const kalshiFetch = politeFetch((url) => fetch(url));
+
+export function marketsSource(rpc: Rpc, fetcher: (url: string) => Promise<Response> = kalshiFetch, ttlMs = 30 * 60_000) {
   const base = process.env.KALSHI_API ?? KALSHI_API;
   const get = async (path: string) => {
     const res = await fetcher(`${base}${path}`);

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { propOf } from "@predictorial/sdk";
-import { IconChevronLeft } from "@tabler/icons-react";
+import { IconChevronLeft, IconStar, IconStarFilled } from "@tabler/icons-react";
 import type { Pick } from "../sim/combo";
 import type { LegInfo } from "../sim/engine";
 import { CategoryIcon, OddsButton, TeamBadge } from "./bits";
@@ -19,6 +19,16 @@ export interface GameView {
   /** Shown while open, e.g. the in-play state. */
   notice?: { text: string; tone: "live" | "wait" };
   facts: { k: string; v: ReactNode }[];
+  /** Live or final score from the sports feed, in the order of `teams`. */
+  score?: { scores: [string | null, string | null]; detail: string; live: boolean; winner: [boolean, boolean] } | null;
+}
+
+/** Star buttons for the game and each team. */
+export interface Follow {
+  game: boolean;
+  onGame: () => void;
+  team: (name: string) => boolean;
+  onTeam: (name: string) => void;
 }
 
 interface Props {
@@ -26,11 +36,21 @@ interface Props {
   picks: Pick[] | null;
   onPick: (leg: number, side: "yes" | "no") => void;
   back?: { href: string; label: string };
+  follow?: Follow;
   children?: ReactNode;
 }
 
 /** One pool: every pick with Yes and No odds. Picks from this page build one combo in the slip. */
-export function GamePage({ view, picks, onPick, back, children }: Props) {
+export function StarButton({ on, onClick, label, small }: { on: boolean; onClick: () => void; label: string; small?: boolean }) {
+  const I = on ? IconStarFilled : IconStar;
+  return (
+    <button type="button" className={`star ${on ? "on" : ""} ${small ? "small" : ""}`} aria-pressed={on} aria-label={label} title={label} onClick={onClick}>
+      <I size={small ? 15 : 18} aria-hidden />
+    </button>
+  );
+}
+
+export function GamePage({ view, picks, onPick, back, follow, children }: Props) {
   const indexed = view.legs.map((l, i) => ({ l, i }));
   const props = indexed.filter(({ l }) => propOf(l.ticker));
   const groups: { title: string | null; legs: typeof indexed }[] = props.length
@@ -52,18 +72,39 @@ export function GamePage({ view, picks, onPick, back, children }: Props) {
           <CategoryIcon category={view.category} size={16} />
           {view.category}
           {view.pill}
+          {follow && <StarButton on={follow.game} onClick={follow.onGame} label={follow.game ? "Stop following this game" : "Follow this game"} />}
         </div>
         {view.teams ? (
           <div className="game-teams">
-            <span className="game-team">
-              <TeamBadge name={view.teams[0]} size={52} />
-              <b>{view.teams[0]}</b>
-            </span>
-            <span className="game-vs">vs</span>
-            <span className="game-team">
-              <TeamBadge name={view.teams[1]} size={52} />
-              <b>{view.teams[1]}</b>
-            </span>
+            {[0, 1].map((i) => (
+              <span key={i} className={`game-team ${view.score?.winner[i] ? "winner" : ""}`} style={{ order: i * 2 }}>
+                <TeamBadge name={view.teams![i]} size={52} />
+                <b>{view.teams![i]}</b>
+                {follow && (
+                  <StarButton
+                    small
+                    on={follow.team(view.teams![i])}
+                    onClick={() => follow.onTeam(view.teams![i])}
+                    label={follow.team(view.teams![i]) ? `Stop following ${view.teams![i]}` : `Follow ${view.teams![i]}`}
+                  />
+                )}
+              </span>
+            ))}
+            {view.score && view.score.scores[0] !== null ? (
+              <span className={`game-score ${view.score.live ? "live" : ""}`} style={{ order: 1 }} aria-live={view.score.live ? "polite" : undefined}>
+                <strong>
+                  {view.score.scores[0]}
+                  <span aria-hidden>–</span>
+                  <span className="sr-only"> to </span>
+                  {view.score.scores[1]}
+                </strong>
+                <small>{view.score.detail}</small>
+              </span>
+            ) : (
+              <span className="game-vs" style={{ order: 1 }}>
+                vs
+              </span>
+            )}
           </div>
         ) : (
           <h1 className="game-title">{view.title}</h1>

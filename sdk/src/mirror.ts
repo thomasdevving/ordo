@@ -241,3 +241,58 @@ export function diffRanges(a: Uint8Array | null, b: Uint8Array, maxGap = 16, max
   if (start >= 0) out.push({ offset: start, bytes: b.slice(start, last + 1) });
   return out;
 }
+
+const EVENT_DISC: Record<string, number[]> = Object.fromEntries((idl.events ?? []).map((e) => [e.name, e.discriminator]));
+
+/** What the mirror program logs about a ledger's settlement. Writes and exchange events are left out. */
+export type MirrorEvent =
+  | { name: "MirrorCreated"; source: Address; mirror: Address }
+  | { name: "ResultProposed"; source: Address; result: "Y" | "N" | "S"; finalizesAt: number }
+  | { name: "ResultChallenged"; source: Address; result: "Y" | "N" | "S" }
+  | { name: "ResultFinalized"; source: Address; result: "Y" | "N" | "S"; byOracle: boolean }
+  | { name: "OracleRegistered"; source: Address; settleTime: number }
+  | { name: "OracleRemoved"; source: Address };
+
+export function decodeMirrorEvent(bytes: Uint8Array): MirrorEvent | null {
+  if (bytes.length < 8) return null;
+  const head = bytes.subarray(0, 8);
+  const name = Object.keys(EVENT_DISC).find((n) => eq(head, Uint8Array.from(EVENT_DISC[n])));
+  if (!name) return null;
+  const r = new Reader(bytes).at(8);
+  const result = () => String.fromCharCode(r.u8()) as "Y" | "N" | "S";
+  try {
+    switch (name) {
+      case "MirrorCreated":
+        return { name, source: r.address(), mirror: r.address() };
+      case "ResultProposed":
+        return { name, source: r.address(), result: result(), finalizesAt: Number(r.i64()) };
+      case "ResultChallenged":
+        return { name, source: r.address(), result: result() };
+      case "ResultFinalized":
+        return { name, source: r.address(), result: result(), byOracle: r.bool() };
+      case "OracleRegistered": {
+        const source = r.address();
+        r.bytes(32);
+        return { name, source, settleTime: Number(r.i64()) };
+      }
+      case "OracleRemoved":
+        return { name, source: r.address() };
+      default:
+        return null;
+    }
+  } catch {
+    return null;
+  }
+}
+
+/** Mirror events from a transaction's log lines (the program uses emit!, so they sit in "Program data:" lines). */
+export function mirrorEventsFromLogs(logs: readonly string[]): MirrorEvent[] {
+  const out: MirrorEvent[] = [];
+  for (const line of logs) {
+    const m = /^Program data: (.+)$/.exec(line);
+    if (!m) continue;
+    const ev = decodeMirrorEvent(Uint8Array.from(atob(m[1]), (c) => c.charCodeAt(0)));
+    if (ev) out.push(ev);
+  }
+  return out;
+}

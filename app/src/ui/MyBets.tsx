@@ -16,6 +16,8 @@ import { usdc } from "../format";
 import { WalletButton } from "../components/WalletButton";
 import { StatePill } from "./bits";
 import { Empty } from "./Home";
+import { Portfolio } from "./Portfolio";
+import { fetchBettor, type Bettor } from "../data/social";
 
 interface Row {
   address: string;
@@ -44,8 +46,36 @@ export function MyBets({ markets, now, onCarry }: { markets: Market[] | null; no
           <WalletButton />
         </div>
       )}
+      {account && <MyPortfolio key={`p-${account.address}`} address={account.address} />}
+      {account && <h2 className="section-title">Open bets</h2>}
       {account && <BetList key={account.address} account={account} markets={markets} now={now} onCarry={onCarry} />}
     </div>
+  );
+}
+
+/** Analytics over every bet this wallet placed, settled ones included (from the indexer's record). */
+function MyPortfolio({ address }: { address: string }) {
+  const version = useChainVersion();
+  const [bettor, setBettor] = useState<Bettor | null>(null);
+  useEffect(() => {
+    let live = true;
+    fetchBettor(address)
+      .then((b) => live && setBettor(b))
+      .catch(() => {
+        /* the record is extra; My bets still works from the chain */
+      });
+    return () => {
+      live = false;
+    };
+  }, [address, version]);
+  if (!bettor || !bettor.bets.length) return null;
+  return (
+    <>
+      <Portfolio bettor={bettor} />
+      <p className="fine">
+        Settled bets and their transactions are on your <a href={`#/u/${address}`}>public record</a>.
+      </p>
+    </>
   );
 }
 

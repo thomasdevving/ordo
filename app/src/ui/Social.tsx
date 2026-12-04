@@ -31,6 +31,7 @@ import {
 import type { Pick } from "../sim/combo";
 import { shortAddr, usdc, usdcSigned } from "../format";
 import { TeamBadge } from "./bits";
+import { Portfolio } from "./Portfolio";
 import { Empty } from "./Home";
 
 /** Copy a bet into the slip; `ref` is credited on the trade. */
@@ -95,7 +96,6 @@ export function Profile({ address, markets, now, onCopy }: { address: string; ma
         <div className="profile-head skeleton-card" />
       </div>
     );
-  const t = data.totals;
   const open = data.bets.filter((b) => b.result === "open" || b.result === "pending");
   const done = data.bets.filter((b) => b.result !== "open" && b.result !== "pending");
 
@@ -142,12 +142,7 @@ export function Profile({ address, markets, now, onCopy }: { address: string; ma
         </div>
       )}
 
-      <dl className="record-stats">
-        <Stat label="Settled P&L" value={usdcSigned(t.settledPnl)} tone={tone(t.settledPnl)} />
-        <Stat label="Return" value={roi(t)} hint="Settled P&L over the stake on settled bets" />
-        <Stat label="Won · lost" value={`${t.won} · ${t.lost}`} />
-        <Stat label="Open bets" value={String(t.open)} hint={t.open ? `Worth ${usdcSigned(t.pnl - t.settledPnl)} vs. stake if cashed out now` : undefined} />
-      </dl>
+      <Portfolio bettor={data} />
       {data.copies.trades > 0 && (
         <p className="note ok copies">
           {data.copies.copiers} {data.copies.copiers === 1 ? "bettor" : "bettors"} copied {data.copies.trades === 1 ? "a slip" : `${data.copies.trades} slips`} from here, earning {usdc(data.copies.earned)} USDC in referral fees.
@@ -169,15 +164,6 @@ export function Profile({ address, markets, now, onCopy }: { address: string; ma
 
 function explorerAccount(address: string) {
   return explorerTx(RPC_URL, address).replace("/tx/", "/address/");
-}
-
-function Stat({ label, value, tone, hint }: { label: string; value: string; tone?: string; hint?: string }) {
-  return (
-    <div title={hint}>
-      <dt>{label}</dt>
-      <dd className={tone}>{value}</dd>
-    </div>
-  );
 }
 
 const RESULT: Record<BetRecord["result"], [string, string]> = {

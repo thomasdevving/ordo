@@ -1,7 +1,7 @@
 # Scope and status
 
 What Ordo is today, what it is not, and how far it is from a real-money
-launch. Last checked 4 December 2026.
+launch. Last checked 5 December 2026.
 
 ## What runs today
 
@@ -38,6 +38,14 @@ launch. Last checked 4 December 2026.
 - **Security:** internal review of both programs, the services and the app
   on 4 December 2026; every finding is fixed or listed as a known limitation
   in [security.md](security.md). No external audit.
+- **Sports data:** live scores, play-by-play, team and player statistics,
+  recent form, injuries and standings come from ESPN's public site API through
+  the indexer, matched to each pool by its teams and kickoff. It's free and
+  unofficial; a real launch would license a feed. Crypto pools show Coinbase's
+  spot price. None of this feeds pricing or settlement.
+- **Price history:** the indexer samples every open pool's prices on each
+  market-list rebuild and charts them next to Kalshi's hourly (and, near
+  kickoff, minute) candles for the same markets.
 - **Social:** public bettor profiles, leaderboard, groups and usernames are
   signed messages stored by the indexer (off-chain). Copying a bet from a
   profile pays the original bettor the on-chain referral share of the fee.
@@ -58,20 +66,20 @@ launch. Last checked 4 December 2026.
 | Bet slip and payout preview | ✅ | Price, payout, fee and slippage limit shown before signing; the transaction is simulated first. |
 | Simulated wallet and settlement | ✅ | Practice mode (1,000 USDC simulated, nothing on-chain) and the devnet beta with test USDC. |
 | My Bets dashboard | ✅ | Open, won, lost and refunded bets; cash out, edit picks, claim, roll a win into the next game. |
-| Market rules and risk disclosures | 🟡 | "How it works" page and a devnet/test-money notice in the header and footer. No per-market rules page (settlement source, void rules, timing) and no risk disclosure text. |
+| Market rules and risk disclosures | ✅ | Every game page has "Rules for this pool": when betting closes, the Kalshi market behind each pick, how a combo pays, where results come from, void and refund rules, fees, limits and cash-out. A Rules and risks page covers the risks of using Ordo and links to gambling help. |
 
 ### Phase 2: platform maturity
 
 | Item | Status | Notes |
 |---|---|---|
-| Real-time sports data | 🟡 | Kalshi prices refresh every few seconds in play. No live scores, clock or play-by-play. |
-| Historical odds charts | ❌ | The indexer keeps every trade, but nothing charts prices over time. |
-| Player and team statistics | ❌ | Team badges and names only. |
-| Favorites and search | 🟡 | Search works; no favourites. |
-| Portfolio analytics | 🟡 | Public profile: return on settled bets, won/lost, open value. No charts or breakdown by sport. |
-| Mobile optimization | 🟡 | Responsive layout; not a native or installable app; not tested on devices. |
+| Real-time sports data | ✅ | Live score and clock on cards and game pages, play-by-play (key events in football), refreshed every 15 seconds while a game is on. From ESPN's public feed; a licensed feed would replace it for a real launch. |
+| Historical odds charts | ✅ | Each game page charts every pick's Yes price over time: the pool's own price next to Kalshi's, with 6H/24H/3D/All ranges, a crosshair and a table view. The pool's own line starts on 5 December, when sampling began. |
+| Player and team statistics | ✅ | Before the game: records, last five, season leaders, team averages, injuries and the season series. During and after: box-score team stats, leaders and top players. The title race shows NFL standings; crypto pools show spot prices. |
+| Favorites and search | ✅ | Star a game or a team; the Favourites page lists followed games in play, upcoming and settled. Kept in the browser. Search matches full team names (e.g. "Cavaliers"), leagues and picks, without accents. |
+| Portfolio analytics | ✅ | My bets and every public profile show total P&L, return, win rate, average payout, open value, settled P&L over time and results by sport, plus best, worst and current streak. |
+| Mobile optimization | ✅ | Responsive layout, installable as an app (manifest, icons, standalone mode), safe areas for the notch and home indicator. Not yet tested on physical phones. |
 | Transaction history | ✅ | Every bet links to its transactions on Solana Explorer, in My bets and on profiles. |
-| Settlement verification | 🟡 | Results are on-chain and every step has a transaction, but the app doesn't show which ledger or proposal a pool settled from. |
+| Settlement verification | ✅ | Each game page shows how its pool settled: the result ledger behind every pick (and the DFlow ledger it mirrors), when each result was proposed and made final, the challenge window, the winning outcome and the settlement transaction, all linked to Solana Explorer. |
 
 ### Phase 3: real-money launch readiness
 

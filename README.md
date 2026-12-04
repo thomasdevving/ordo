@@ -151,7 +151,7 @@ trusted with.
 | `services/prior-builder` | Kalshi prices → joint prior → `create_cluster`. |
 | `services/lister` | Lists Kalshi games, props and DFlow futures as pools, proposes game results, and runs the test-USDC faucet. |
 | `services/keeper` | Closes at kickoff, resolves or voids, walks the base toward fresh prices, runs in-play pricing, and places and redeems hedges. |
-| `services/indexer` | Follows program transactions; HTTP API for markets, trades, positions, LP P&L, hedges, beta stats, and signed profiles, usernames and groups. |
+| `services/indexer` | Follows program transactions; HTTP API for markets, trades, positions, LP P&L, hedges, beta stats, signed profiles, usernames and groups, price history, settlement proof per pool, and live scores and stats (ESPN) matched to each pool. |
 | `services/relayer` | Copies mainnet DFlow ledgers onto the devnet mirror. |
 | `services/blinks` | Solana Actions server: every shared combo is a Blink that buys it, with a share page and a PNG preview card for X and chat apps. |
 | `app` | Sportsbook: market board, game pages with props, combo bet slip, one-step start (connect, get test USDC, starter combo), share a slip as a Blink, my bets with cash-out, edit, roll and claims, profiles, leaderboard, groups, practice mode. |

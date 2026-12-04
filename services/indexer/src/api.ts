@@ -16,7 +16,10 @@ import {
   type Rpc,
 } from "@predictorial/sdk";
 import { clientIp, log, RateLimiter } from "@predictorial/service-common";
+import { PriceHistory, kalshiHistory } from "./history";
 import { liveView, marketsSource } from "./markets";
+import { settlementOf } from "./settlement";
+import { sportsSource, type MarketRef } from "./sports";
 import { bettorRecord, Social, SocialError } from "./social";
 import type { PositionBook, Store } from "./store";
 
@@ -93,7 +96,7 @@ const int = (v: unknown, what: string) => {
   return v;
 };
 
-export function serve(port: number, rpc: Rpc, store: Store, social: Social = new Social()) {
+export function serve(port: number, rpc: Rpc, store: Store, social: Social = new Social(), history: PriceHistory = new PriceHistory()) {
   const cache = new Map<string, { at: number; c: Cluster; live: LiveMarket | null }>();
   // Addresses that aren't pools, so asking again doesn't cost an RPC call.
   const missing = new Map<string, number>();
@@ -137,6 +140,10 @@ export function serve(port: number, rpc: Rpc, store: Store, social: Social = new
       .then((body) => {
         marketCache = { at: Date.now(), body };
         social.rememberGames(body as Parameters<Social["rememberGames"]>[0]);
+        // Each rebuild is a price sample for the charts.
+        const t = Math.floor(Date.now() / 1000);
+        for (const m of body as { address: string; status: string; legs: { price: number }[] }[])
+          if (m.status === "open") history.record(m.address, t, m.legs.map((l) => l.price));
         return body;
       })
       .finally(() => (rebuilding = null)));
@@ -174,6 +181,13 @@ export function serve(port: number, rpc: Rpc, store: Store, social: Social = new
     const mark = await (await markOf(now))(new Set(owners));
     return owners.map((owner) => ({ owner, name: social.nameOf(owner), totals: bettorRecord(store, owner, mark).totals }));
   };
+
+  const sports = sportsSource();
+  const kalshi = kalshiHistory();
+  const board = async () => (await markets()) as unknown as (MarketRef & { status: string; legs: { ticker: string; label: string; price: number }[] })[];
+  const onBoard = async (a: string) => (await board()).find((m) => m.address === a) ?? null;
+  // Results never change once a pool is settled or voided, so those answers are kept.
+  const settled = new Map<string, unknown>();
 
   const routes: [RegExp, (m: RegExpMatchArray, now: number) => Promise<unknown>][] = [
     [/^\/health$/, async () => ({ ok: true, last: store.lastSignature })],
@@ -230,6 +244,58 @@ export function serve(port: number, rpc: Rpc, store: Store, social: Social = new
           const rows = await summaryOf(g.members, now);
           rows.sort((a, b) => Number(b.totals.pnl - a.totals.pnl));
           return { ...g, members: rows };
+        });
+      },
+    ],
+    [/^\/scores$/, async () => memo("/scores", 10_000, async () => sports.scores(await board()))],
+    [
+      /^\/games\/(\w+)$/,
+      async (m) => {
+        const market = await onBoard(m[1]);
+        return market ? memo(`/games/${m[1]}`, 10_000, () => sports.detail(market)) : null;
+      },
+    ],
+    [
+      /^\/clusters\/(\w+)\/history$/,
+      async (m, now) => {
+        const market = await onBoard(m[1]);
+        if (!market) return null;
+        return memo(`/history/${m[1]}`, 30_000, async () => {
+          const own = history.get(m[1]);
+          const close = Number(market.closeTime);
+          // From when the pool opened (at least two days back), to now or a few hours after play ends.
+          const opened = (await load(m[1]))?.c.openTime || Infinity;
+          const from = Math.min(own?.t[0] ?? Infinity, opened, Math.min(close, now) - 2 * 86_400);
+          const to = Math.min(now, Math.max(close, Number((market as { live?: { until?: number } }).live?.until ?? 0)) + 4 * 3600);
+          const ref = await Promise.all(market.legs.map((l) => kalshi(l.ticker, from, to, close).catch(() => [])));
+          return {
+            from,
+            to,
+            closeTime: close,
+            legs: market.legs.map((l, i) => ({
+              ticker: l.ticker,
+              label: l.label,
+              pool: own ? own.t.map((t, j) => [t, own.p[j][i]]).filter(([, p]) => p !== undefined) : [],
+              kalshi: ref[i],
+            })),
+          };
+        });
+      },
+    ],
+    [
+      /^\/clusters\/(\w+)\/settlement$/,
+      async (m) => {
+        if (settled.has(m[1])) return settled.get(m[1]);
+        const r = await load(m[1]);
+        if (!r) return null;
+        return memo(`/settlement/${m[1]}`, 60_000, async () => {
+          const s = await settlementOf(rpc, r.c, store.clusters.get(m[1]) ?? null);
+          const final = (s.status === "settled" || s.status === "voided") && s.legs.every((l) => l.outcome !== "pending") && s.tx;
+          if (final) {
+            settled.set(m[1], s);
+            if (settled.size > 2_000) settled.delete(settled.keys().next().value!);
+          }
+          return s;
         });
       },
     ],

@@ -76,3 +76,14 @@ describe("in-play pools", () => {
     expect(clusterView(live.cluster, { ...c, live: false }, live.now, l).live).toBeNull();
   });
 });
+
+describe("settlement transactions", () => {
+  it("remembers which transaction settled or voided a pool", () => {
+    const store = new Store();
+    const pool = "Pool1111111111111111111111111111111111111111";
+    store.applyTransaction("settle-sig", 9, 1_700, [{ name: "ClusterSettled", cluster: pool, realizedState: 3, reserved: 0n, lpPool: 0n } as never]);
+    expect(store.clusters.get(pool)).toMatchObject({ status: "settled", realizedState: 3, resolvedSig: "settle-sig", resolvedTime: 1_700 });
+    store.applyTransaction("void-sig", 10, 1_800, [{ name: "ClusterVoided", cluster: "Other", reason: 1, refundPool: 0n, lpPool: 0n } as never]);
+    expect(store.clusters.get("Other")).toMatchObject({ status: "voided", resolvedSig: "void-sig" });
+  });
+});

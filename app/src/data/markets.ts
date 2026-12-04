@@ -234,9 +234,16 @@ export function odds(p: number): string {
   return o >= 100 ? o.toFixed(0) : o.toFixed(2);
 }
 
-export function matchesQuery(m: Market, q: string): boolean {
-  const t = q.trim().toLowerCase();
+const fold = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+
+/** Every word of the query appears in the game's name, league, picks, or `extra` (full team names from the scores feed). */
+export function matchesQuery(m: Market, q: string, extra: string[] = []): boolean {
+  const t = fold(q.trim());
   if (!t) return true;
-  const hay = [displayName(m), m.category, ...m.legs.map((_, i) => legLabel(m, i))].join(" ").toLowerCase();
+  const hay = fold([displayName(m), m.name, m.category, ...m.legs.map((_, i) => legLabel(m, i)), ...extra].join(" "));
   return t.split(/\s+/).every((w) => hay.includes(w));
 }

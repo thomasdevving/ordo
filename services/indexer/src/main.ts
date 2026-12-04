@@ -4,6 +4,7 @@ import { eventLinesFromTransaction, eventsFromLogs, PROGRAM_ID } from "@predicto
 import { arg, connect, log, sleep } from "@predictorial/service-common";
 import type { Signature } from "@solana/kit";
 import { serve } from "./api";
+import { PriceHistory } from "./history";
 import { Social } from "./social";
 import { Store } from "./store";
 
@@ -92,7 +93,15 @@ async function listen() {
 // Usernames and groups sit next to the snapshot, so they survive restarts on the same volume.
 const socialFile = snapshot ? `${dirname(snapshot)}/social.json` : undefined;
 // The API gets its own RPC queue, so visitors can't hold up indexing.
-serve(port, connect().rpc, store, new Social(socialFile));
+const history = new PriceHistory(snapshot ? `${dirname(snapshot)}/prices.json` : undefined);
+serve(port, connect().rpc, store, new Social(socialFile), history);
+setInterval(() => {
+  try {
+    history.save();
+  } catch (e) {
+    log("indexer", "price history not saved", { error: String(e instanceof Error ? e.message : e) });
+  }
+}, 60_000).unref();
 log("indexer", "listening", { port });
 void listen();
 const intervalMs = Number(arg("interval", "5")) * 1000;

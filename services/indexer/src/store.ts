@@ -42,6 +42,9 @@ export interface ClusterStats {
   lpWithdrawn: Map<string, bigint>;
   status: "funding" | "open" | "closed" | "settled" | "voided";
   realizedState: number | null;
+  /** The transaction that settled or voided the pool. */
+  resolvedSig?: string;
+  resolvedTime?: number;
   /** The vault's single-leg hedges: what they cost, what they paid back, and the cover still held per leg and side. */
   hedges: HedgeStats;
 }
@@ -113,11 +116,17 @@ export class Store {
         const c = this.cluster(e.cluster);
         c.status = "settled";
         c.realizedState = e.realizedState;
+        c.resolvedSig = sig;
+        c.resolvedTime = time;
         break;
       }
-      case "ClusterVoided":
-        this.cluster(e.cluster).status = "voided";
+      case "ClusterVoided": {
+        const c = this.cluster(e.cluster);
+        c.status = "voided";
+        c.resolvedSig = sig;
+        c.resolvedTime = time;
         break;
+      }
       case "Traded":
         this.trade(sig, slot, time, e);
         break;

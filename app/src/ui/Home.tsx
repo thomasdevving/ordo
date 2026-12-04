@@ -1,12 +1,18 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { IconAdjustmentsHorizontal, IconChevronDown, IconChevronLeft, IconChevronRight, IconChevronUp } from "@tabler/icons-react";
-import { CATEGORIES, matchesQuery, phaseOf, type Market } from "../data/markets";
+import { CATEGORIES, matchesQuery, phaseOf, teamsOf, type Market } from "../data/markets";
+import { isFollowed, useFavourites } from "../data/favourites";
+import type { ScoreLine } from "../data/sports";
+import { StarButton } from "./GamePage";
 import type { Pick } from "../sim/combo";
 import { CategoryIcon } from "./bits";
 import { featuredMarket, Hero } from "./Hero";
 import { MatchCard } from "./MatchCard";
 
 interface Props {
+  /** The favourites page: only followed games and teams. */
+  favourites?: boolean;
+  scores: Record<string, ScoreLine> | null;
   markets: Market[] | null;
   error: string | null;
   now: number;
@@ -19,13 +25,28 @@ interface Props {
   balanceCta: ReactNode;
 }
 
-export function Home({ markets, error, now, query, category, live, slip, onPick, onBetCombo, balanceCta }: Props) {
+export function Home({ favourites, scores, markets, error, now, query, category, live, slip, onPick, onBetCombo, balanceCta }: Props) {
+  const favs = useFavourites();
   if (error && !markets) return <Empty title="Markets didn't load">{error} The list retries every 30 seconds.</Empty>;
   if (!markets) return <SkeletonGrid />;
 
   const picksFor = (m: Market) => (slip.address === m.address ? slip.picks : null);
-  const card = (m: Market) => <MatchCard key={m.address} market={m} now={now} picks={picksFor(m)} onPick={onPick} />;
-  const visible = markets.filter((m) => matchesQuery(m, query) && (!category || m.category === category));
+  const card = (m: Market) => (
+    <MatchCard
+      key={m.address}
+      market={m}
+      now={now}
+      picks={picksFor(m)}
+      onPick={onPick}
+      score={scores?.[m.address] ?? null}
+      followed={favs.hasGame(m.address)}
+      onFollow={() => favs.toggle("games", m.address)}
+    />
+  );
+  const teamNames = (m: Market) => scores?.[m.address]?.teams.flatMap((t) => [t.name, t.abbr]) ?? [];
+  const visible = markets.filter((m) => matchesQuery(m, query, teamNames(m)) && (!category || m.category === category));
+
+  if (favourites && !query.trim()) return <FavouritesPage markets={visible} now={now} card={card} />;
 
   if (query.trim())
     return (
@@ -81,6 +102,53 @@ export function Home({ markets, error, now, query, category, live, slip, onPick,
         </Section>
       )}
       {!category && <Leagues markets={markets} now={now} />}
+    </>
+  );
+}
+
+function FavouritesPage({ markets, now, card }: { markets: Market[]; now: number; card: (m: Market) => ReactNode }) {
+  const favs = useFavourites();
+  const mine = markets.filter((m) => isFollowed(favs.favs, m.address, teamsOf(m)));
+  const live = mine.filter((m) => phaseOf(m, now) === "inplay");
+  const soon = mine.filter((m) => phaseOf(m, now) === "upcoming");
+  const done = mine.filter((m) => ["final", "void"].includes(phaseOf(m, now)));
+  return (
+    <>
+      <h1 className="page-title">Favourites</h1>
+      <p className="lede">Star a game to follow it, or star a team on any game page to follow all its games. Favourites stay in this browser.</p>
+      {favs.favs.teams.length > 0 && (
+        <div className="fav-teams" role="group" aria-label="Followed teams">
+          {favs.favs.teams.map((t) => (
+            <span key={t} className="chip on">
+              {t.replace(/\b\w/g, (c) => c.toUpperCase())}
+              <StarButton small on onClick={() => favs.toggle("teams", t)} label={`Stop following ${t}`} />
+            </span>
+          ))}
+        </div>
+      )}
+      {!mine.length ? (
+        <Empty title="Nothing followed yet">
+          Tap the star on a game card, or on a team on its game page. <a href="#/sports">Browse games</a>
+        </Empty>
+      ) : (
+        <>
+          {live.length > 0 && (
+            <Section title="In play" count={live.length} live>
+              <div className="grid">{live.map(card)}</div>
+            </Section>
+          )}
+          {soon.length > 0 && (
+            <Section title="Upcoming" count={soon.length}>
+              <div className="grid">{soon.map(card)}</div>
+            </Section>
+          )}
+          {done.length > 0 && (
+            <Section title="Settled" count={done.length}>
+              <Collapsible items={done.map(card)} limit={3} />
+            </Section>
+          )}
+        </>
+      )}
     </>
   );
 }

@@ -113,6 +113,10 @@ nothing has real value, but each would have to be dealt with first.
 - **The widget's `?rpc=` parameter** lets an embedder choose the RPC the
   widget reads prices from. Transactions are still built and signed in the
   user's wallet, so a hostile RPC can show wrong prices but can't spend.
+- **Sports data is unofficial.** Scores, plays and statistics come from
+  ESPN's public site API, which has no service guarantee. They are shown for
+  information only and never feed prices or settlement; a wrong score can't
+  move funds. Spot prices on crypto pools come from Coinbase on the same terms.
 - **No external audit, no bug bounty, no monitoring or alerting.**
 
 ## Tests
@@ -122,5 +126,5 @@ nothing has real value, but each would have to be dealt with first.
 - ledger-mirror: 16 tests, including layout write-once, pre-funded addresses,
   relayer replacement, one-way settlement, strike checks, first-update-only
   and handing a price leg back to proposals.
-- TypeScript: SDK 53, app 41, indexer 19, keeper 29, lister 18, blinks 10,
+- TypeScript: SDK 55, app 47, indexer 31, keeper 29, lister 18, blinks 10,
   common 6, relayer 2.

@@ -7,7 +7,9 @@ import {
   IconHelpCircle,
   IconMenu2,
   IconReceipt,
+  IconScale,
   IconSearch,
+  IconStar,
   IconTrophy,
   IconX,
 } from "@tabler/icons-react";
@@ -31,7 +33,9 @@ import {
   useNow,
   type Market,
 } from "./data/markets";
+import { isFollowed, useFavourites } from "./data/favourites";
 import { legsOf, usePool } from "./data/pool";
+import { useGameInfo, useScores, type ScoreLine } from "./data/sports";
 import { href, useRoute, type Route } from "./route";
 import { emptySelection, type Pick, type Selection } from "./sim/combo";
 import { createDemoSim } from "./sim/demo";
@@ -40,6 +44,8 @@ import { shares, usdc } from "./format";
 import { BetSlip, type Carry, type SlipPool } from "./ui/BetSlip";
 import { CategoryIcon, compactUsd, Money, StatePill } from "./ui/bits";
 import { GamePage, type GameView } from "./ui/GamePage";
+import { GameExtras } from "./ui/GameSections";
+import { Risks } from "./ui/Risks";
 import { Empty, Home } from "./ui/Home";
 import { HowItWorks } from "./ui/HowItWorks";
 import { MyBets } from "./ui/MyBets";
@@ -112,6 +118,10 @@ export function App() {
   const onboarding = useOnboarding(onFunded);
 
   const routeMarket = route.page === "market" ? markets?.find((m) => m.address === route.address) : undefined;
+  const favourites = useFavourites();
+  // Live data for the game on screen: every 15 s from an hour before kickoff until it settles.
+  const routePlaying = !!routeMarket && routeMarket.status !== "settled" && routeMarket.status !== "voided" && routeMarket.closeTime - now < 3600;
+  const gameInfo = useGameInfo(routeMarket?.address ?? null, routePlaying);
   const inPractice = route.page === "practice" || route.page === "how";
   const slip = inPractice ? practiceSlip : liveSlip;
   const setSlip = inPractice ? setPracticeSlip : setLiveSlip;
@@ -173,6 +183,8 @@ export function App() {
   }, [markets, now]);
 
   const slipCount = slip.picks.filter(Boolean).length;
+  const scores = useScores(counts.live > 0);
+  const followed = useMemo(() => (markets ?? []).filter((m) => isFollowed(favourites.favs, m.address, teamsOf(m))).length, [markets, favourites.favs]);
 
   if (route.page === "landing") {
     return (
@@ -193,18 +205,20 @@ export function App() {
 
   return (
     <div className={`shell ${slipCount ? "with-picks" : ""}`}>
-      <Sidebar route={route} counts={counts} open={drawer} onClose={() => setDrawer(false)} />
+      <Sidebar route={route} counts={counts} followed={followed} open={drawer} onClose={() => setDrawer(false)} />
       <div className="main-col">
         <TopBar query={query} onQuery={setQuery} onMenu={() => setDrawer(true)} route={route} />
         <main className="content" id="main">
-          {route.page === "home" && (
+          {(route.page === "home" || route.page === "favourites") && (
             <Home
+              favourites={route.page === "favourites"}
+              scores={scores.data}
               markets={markets}
               error={error}
               now={now}
               query={query}
-              category={route.category}
-              live={route.live}
+              category={route.page === "home" ? route.category : undefined}
+              live={route.page === "home" ? route.live : undefined}
               slip={slip}
               onPick={(m, i) => pickMarket(m, i)}
               onBetCombo={(m, picks) => {
@@ -217,11 +231,28 @@ export function App() {
           {route.page === "market" &&
             (routeMarket ? (
               <GamePage
-                view={liveView(routeMarket, pageSim, Math.max(now, pageSim?.now ?? 0))}
+                view={{
+                  ...liveView(routeMarket, pageSim, Math.max(now, pageSim?.now ?? 0)),
+                  score: scoreView(gameInfo.data?.kind === "game" ? gameInfo.data : (scores.data?.[routeMarket.address] ?? null)),
+                }}
                 picks={slip.address === routeMarket.address ? slip.picks : null}
                 onPick={(i, side) => pickMarket(routeMarket, i, side)}
                 back={{ href: href({ page: "home", category: routeMarket.category }), label: routeMarket.category }}
-              />
+                follow={{
+                  game: favourites.hasGame(routeMarket.address),
+                  onGame: () => favourites.toggle("games", routeMarket.address),
+                  team: favourites.hasTeam,
+                  onTeam: (t) => favourites.toggle("teams", t),
+                }}
+              >
+                <GameExtras
+                  market={routeMarket}
+                  labels={legsOf(routeMarket).map((l) => l.yesLabel)}
+                  teams={teamsOf(routeMarket)}
+                  info={gameInfo.data}
+                  now={now}
+                />
+              </GamePage>
             ) : markets ? (
               <Empty title="Market not found">
                 It may have settled and been removed. <a href="#/sports">Back to all games</a>
@@ -241,6 +272,7 @@ export function App() {
           )}
           {route.page === "profile" && <Profile key={route.address} address={route.address} markets={markets} now={now} onCopy={copyBet} />}
           {route.page === "leaders" && <Leaders />}
+          {route.page === "risks" && <Risks />}
           {route.page === "group" && <Group key={route.id} id={route.id} />}
           {route.page === "practice" && (
             <GamePage
@@ -285,6 +317,7 @@ export function App() {
           <footer className="foot">
             Ordo devnet beta. Bets use free test USDC on Solana devnet, never real money. Prices are anchored to Kalshi; game results come from Kalshi and
             the NFL title race settles from DFlow's onchain ledgers.{" "}
+            <a href="#/risks">Rules and risks</a> ·{" "}
             <a href="https://github.com/thomasdevving/ordo/issues/new?template=beta-feedback.yml" target="_blank" rel="noreferrer">
               Tell us how it went
             </a>
@@ -315,6 +348,17 @@ export function App() {
       <NamePrompt />
     </div>
   );
+}
+
+/** The header score once a game has started. */
+function scoreView(s: ScoreLine | null): GameView["score"] {
+  if (!s || s.state === "pre") return null;
+  return {
+    scores: [s.teams[0].score, s.teams[1].score],
+    detail: s.detail,
+    live: s.state === "in",
+    winner: [s.teams[0].winner, s.teams[1].winner],
+  };
 }
 
 function liveView(m: Market, sim: Sim | null, now: number): GameView {
@@ -421,7 +465,7 @@ function NavLink({ to, active, icon, children, badge, live }: { to: Route; activ
   );
 }
 
-function Sidebar({ route, counts, open, onClose }: { route: Route; counts: { by: Record<string, number>; live: number }; open: boolean; onClose: () => void }) {
+function Sidebar({ route, counts, followed, open, onClose }: { route: Route; counts: { by: Record<string, number>; live: number }; followed: number; open: boolean; onClose: () => void }) {
   const is = (r: Route) => href(r) === href(route);
   return (
     <>
@@ -442,6 +486,9 @@ function Sidebar({ route, counts, open, onClose }: { route: Route; counts: { by:
         <NavLink to={{ page: "home", live: true }} active={is({ page: "home", live: true })} icon={<span className="dot live-dot" aria-hidden />} badge={counts.live} live>
           In play
         </NavLink>
+        <NavLink to={{ page: "favourites" }} active={route.page === "favourites"} icon={<IconStar size={20} stroke={1.75} />} badge={followed}>
+          Favourites
+        </NavLink>
         <p className="side-label">Sports</p>
         {CATEGORIES.map((c) => (
           <NavLink key={c} to={{ page: "home", category: c }} active={is({ page: "home", category: c })} icon={<CategoryIcon category={c} size={20} />} badge={counts.by[c]}>
@@ -460,6 +507,9 @@ function Sidebar({ route, counts, open, onClose }: { route: Route; counts: { by:
         </NavLink>
         <NavLink to={{ page: "how" }} active={route.page === "how"} icon={<IconHelpCircle size={20} stroke={1.75} />}>
           How it works
+        </NavLink>
+        <NavLink to={{ page: "risks" }} active={route.page === "risks"} icon={<IconScale size={20} stroke={1.75} />}>
+          Rules and risks
         </NavLink>
         <div className="side-foot">
           <span className="devnet">Devnet beta</span>
@@ -485,7 +535,7 @@ function TopBar({ query, onQuery, onMenu, route }: { query: string; onQuery: (q:
         <IconSearch size={18} aria-hidden />
         <input
           type="search"
-          placeholder="Search games"
+          placeholder="Search teams, games or picks"
           value={query}
           onChange={(e) => {
             onQuery(e.target.value);
