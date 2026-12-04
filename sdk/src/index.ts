@@ -1,5 +1,6 @@
 export * from "./accounts";
 export * from "./blink";
+export * from "./brand";
 export * from "./bytes";
 export * from "./client";
 export * from "./constants";

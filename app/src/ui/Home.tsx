@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { IconAdjustmentsHorizontal, IconChevronDown, IconChevronUp } from "@tabler/icons-react";
+import { IconAdjustmentsHorizontal, IconChevronDown, IconChevronLeft, IconChevronRight, IconChevronUp } from "@tabler/icons-react";
 import { CATEGORIES, matchesQuery, phaseOf, type Market } from "../data/markets";
 import type { Pick } from "../sim/combo";
 import { CategoryIcon } from "./bits";
@@ -64,7 +64,7 @@ export function Home({ markets, error, now, query, category, live, slip, onPick,
           {category}
         </h1>
       )}
-      <SoonSection title={category ? "Upcoming" : "Starting soon"} games={allGames} now={now} sports={!category} card={card} limit={category ? 99 : 6} />
+      <SoonSection key={category ?? "all"} title="Upcoming" games={allGames} now={now} sports={!category} card={card} limit={category ? 99 : 6} />
       {inplay.length > 0 && (
         <Section title="In play" count={inplay.length} live>
           <Collapsible items={inplay.map(card)} limit={3} />
@@ -85,64 +85,74 @@ export function Home({ markets, error, now, query, category, live, slip, onPick,
   );
 }
 
-const WINDOWS = [
-  { key: "all", label: "Any time" },
-  { key: "3h", label: "Next 3 hours" },
-  { key: "today", label: "Today" },
-  { key: "tomorrow", label: "Tomorrow" },
-] as const;
-type Window = (typeof WINDOWS)[number]["key"];
+interface DayPage {
+  key: string;
+  label: string;
+  /** "Fri 4 Dec", or "From Mon 7 Dec" for the last page. */
+  date: string;
+  from: number;
+  to: number;
+}
 
-/** End of the local day `offset` days from `now` (unix seconds). */
-function dayEnd(now: number, offset: number) {
+/** Start of the local day `offset` days from `now` (unix seconds). */
+function dayStart(now: number, offset: number) {
   const d = new Date(now * 1000);
-  d.setHours(24 * (offset + 1), 0, 0, 0);
+  d.setHours(24 * offset, 0, 0, 0);
   return d.getTime() / 1000;
 }
 
-function inWindow(m: Market, w: Window, now: number) {
-  if (w === "3h") return m.closeTime - now <= 3 * 3600;
-  if (w === "today") return m.closeTime < dayEnd(now, 0);
-  if (w === "tomorrow") return m.closeTime >= dayEnd(now, 0) && m.closeTime < dayEnd(now, 1);
-  return true;
+const shortDate = (t: number) => new Date(t * 1000).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+
+/** Today, tomorrow, the day after, and everything later. */
+function dayPages(now: number): DayPage[] {
+  const pages: DayPage[] = [0, 1, 2].map((i) => {
+    const from = i === 0 ? -Infinity : dayStart(now, i);
+    const label = i === 0 ? "Today" : i === 1 ? "Tomorrow" : new Date(dayStart(now, i) * 1000).toLocaleDateString("en-GB", { weekday: "long" });
+    return { key: `d${i}`, label, date: shortDate(dayStart(now, i)), from, to: dayStart(now, i + 1) };
+  });
+  pages.push({ key: "later", label: "Later", date: `From ${shortDate(dayStart(now, 3))}`, from: dayStart(now, 3), to: Infinity });
+  return pages;
 }
+
+/** The page name mid-sentence: "tomorrow", but "Sunday". */
+const inline = (p: DayPage) => (p.key === "d2" ? p.label : p.label.toLowerCase());
 
 function SoonSection({ title, games, now, sports, card, limit }: { title: string; games: Market[]; now: number; sports: boolean; card: (m: Market) => ReactNode; limit: number }) {
   const [sport, setSport] = useState<string | null>(null);
-  const [win, setWin] = useState<Window>("all");
+  const [picked, setPicked] = useState<string | null>(null);
   const present = CATEGORIES.filter((c) => games.some((m) => m.category === c));
   const activeSport = sport && present.includes(sport as (typeof CATEGORIES)[number]) ? sport : null;
-  const shown = games.filter((m) => (!activeSport || m.category === activeSport) && inWindow(m, win, now));
+  const filtered = games.filter((m) => !activeSport || m.category === activeSport);
+
+  // "Later" only shows up when something is that far out.
+  const all = dayPages(now);
+  const counts = all.map((p) => filtered.filter((m) => m.closeTime >= p.from && m.closeTime < p.to).length);
+  const pages = all.filter((p, i) => p.key !== "later" || counts[i] > 0);
+  // Open on the first day with games until the visitor pages themselves.
+  const auto = pages.find((_, i) => counts[i] > 0) ?? pages[0];
+  const index = Math.max(0, pages.findIndex((p) => p.key === (picked ?? auto.key)));
+  const page = pages[index];
+  const shown = filtered.filter((m) => m.closeTime >= page.from && m.closeTime < page.to);
+  const go = (i: number) => setPicked(pages[i].key);
 
   return (
     <Section
       title={title}
-      count={shown.length}
+      count={filtered.length}
       action={
-        games.length > 0 && (
-          <FilterMenu active={(activeSport ? 1 : 0) + (win !== "all" ? 1 : 0)} label={`Filter ${title.toLowerCase()}`} onClear={() => { setSport(null); setWin("all"); }}>
-            {sports && present.length > 1 && (
-              <div className="filter-group">
-                <span className="filter-label">Sport</span>
-                <div className="filter-chips">
-                  <button type="button" className={`chip ${!activeSport ? "on" : ""}`} aria-pressed={!activeSport} onClick={() => setSport(null)}>
-                    All sports
-                  </button>
-                  {present.map((c) => (
-                    <button key={c} type="button" className={`chip ${activeSport === c ? "on" : ""}`} aria-pressed={activeSport === c} onClick={() => setSport(activeSport === c ? null : c)}>
-                      <CategoryIcon category={c} size={16} />
-                      {c}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
+        sports &&
+        present.length > 1 && (
+          <FilterMenu active={activeSport ? 1 : 0} label={`Filter ${title.toLowerCase()}`} onClear={() => setSport(null)}>
             <div className="filter-group">
-              <span className="filter-label">Kickoff</span>
+              <span className="filter-label">Sport</span>
               <div className="filter-chips">
-                {WINDOWS.map((w) => (
-                  <button key={w.key} type="button" className={`chip ${win === w.key ? "on" : ""}`} aria-pressed={win === w.key} onClick={() => setWin(w.key)}>
-                    {w.label}
+                <button type="button" className={`chip ${!activeSport ? "on" : ""}`} aria-pressed={!activeSport} onClick={() => setSport(null)}>
+                  All sports
+                </button>
+                {present.map((c) => (
+                  <button key={c} type="button" className={`chip ${activeSport === c ? "on" : ""}`} aria-pressed={activeSport === c} onClick={() => setSport(activeSport === c ? null : c)}>
+                    <CategoryIcon category={c} size={16} />
+                    {c}
                   </button>
                 ))}
               </div>
@@ -151,12 +161,43 @@ function SoonSection({ title, games, now, sports, card, limit }: { title: string
         )
       }
     >
+      {games.length > 0 && (
+        <nav className="day-pager" aria-label="Pick a day">
+          <button type="button" className="day-arrow" aria-label={index > 0 ? `Show ${inline(pages[index - 1])}` : "No earlier days"} disabled={index === 0} onClick={() => go(index - 1)}>
+            <IconChevronLeft size={20} aria-hidden />
+          </button>
+          <div className="day-label" aria-live="polite">
+            <strong>{page.label}</strong>
+            <span>
+              {page.date} · {shown.length === 1 ? "1 game" : `${shown.length} games`}
+            </span>
+          </div>
+          <div className="day-dots" aria-hidden>
+            {pages.map((p, i) => (
+              <span key={p.key} className={`${i === index ? "on" : ""} ${counts[all.indexOf(p)] ? "" : "none"}`} />
+            ))}
+          </div>
+          <button type="button" className="day-arrow" aria-label={index < pages.length - 1 ? `Show ${inline(pages[index + 1])}` : "No later days"} disabled={index === pages.length - 1} onClick={() => go(index + 1)}>
+            <IconChevronRight size={20} aria-hidden />
+          </button>
+        </nav>
+      )}
       {shown.length ? (
-        <Collapsible key={`${activeSport}-${win}`} items={shown.map(card)} limit={limit} />
+        <Collapsible key={`${activeSport}-${page.key}`} items={shown.map(card)} limit={limit} />
+      ) : filtered.length ? (
+        <Empty title={`No ${activeSport ? `${activeSport} ` : ""}games ${page.key === "later" ? "later on" : page.label === "Today" || page.label === "Tomorrow" ? page.label.toLowerCase() : `on ${page.label}`}`}>
+          {index < pages.length - 1 && counts[all.indexOf(pages[index + 1])] > 0 ? (
+            <button type="button" className="link-btn" onClick={() => go(index + 1)}>
+              See {inline(pages[index + 1])}
+            </button>
+          ) : (
+            "New games open automatically about three days before kickoff."
+          )}
+        </Empty>
       ) : games.length ? (
-        <Empty title="No games match these filters">
-          <button type="button" className="link-btn" onClick={() => { setSport(null); setWin("all"); }}>
-            Clear filters
+        <Empty title="No games match this sport">
+          <button type="button" className="link-btn" onClick={() => setSport(null)}>
+            Show all sports
           </button>
         </Empty>
       ) : (

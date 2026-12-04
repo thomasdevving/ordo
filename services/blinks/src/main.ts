@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { address, type Address } from "@solana/kit";
-import { comboCardUrl, fetchCluster, fetchConfig, fetchLegByAddress, fetchRaw, fixTeams, parseActionUrl, type Cluster, type ComboLink } from "@predictorial/sdk";
+import { comboCardUrl, fetchCluster, markSvg, fetchConfig, fetchLegByAddress, fetchRaw, fixTeams, parseActionUrl, type Cluster, type ComboLink } from "@predictorial/sdk";
 import { arg, connect, log } from "@predictorial/service-common";
 import { appComboUrl, buildBuy, closesAt, comboPrice, describeAction, pickLabels, usdcAccount, type MarketInfo } from "./action";
 import { comboCard, comboCardWide, escapeXml, type CardInput } from "./card";
@@ -30,7 +30,7 @@ const CORS = {
   "x-blockchain-ids": chain,
 };
 
-const ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><defs><linearGradient id="m" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a58bff"/><stop offset="1" stop-color="#6a2cf5"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#m)"/><path d="M8 9.5h6.5M8 16h9M8 22.5h6.5" stroke="#fff" stroke-opacity=".55" stroke-width="2.4" stroke-linecap="round"/><path d="M14.5 9.5 21 16l-6.5 6.5M17 16h4" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="23.5" cy="16" r="2.6" fill="#fff"/></svg>`;
+const ICON = markSvg(64);
 
 interface IndexedMarket {
   address: string;

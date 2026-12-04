@@ -1,7 +1,7 @@
 // Lister: keeps live Kalshi games listed as funded pools on devnet and posts
 // their results to the game ledgers; also creates DFlow-settled futures pools.
 //
-//   lister run --keypair services.json [--leagues NBA,NFL,NHL,EPL,UCL] [--per-league 3]
+//   lister run --keypair services.json [--leagues NBA,NFL,NHL,EPL,UCL] [--per-day 3] [--per-league 9]
 //              [--horizon-hours 72] [--deposit 2000] [--interval 900] [--results-interval 120] [--once]
 //   lister plan [--leagues ...]                      print what would be listed, touch nothing
 //   With PORT set (Railway sets it when the service has a domain), `run` also serves the test USDC
@@ -21,7 +21,10 @@ import { CLOSE_MARGIN, planNflRace, planPointsGame, planSoccerGame, siblings, ty
 const cmd = process.argv[2];
 const usd = (x: string) => BigInt(Math.round(Number(x) * 1e6));
 
-async function upcomingPlans(leagues: League[], perLeague: number, horizonHours: number): Promise<PoolPlan[]> {
+/** UTC calendar day of a game, so the board can page through today, tomorrow and the day after. */
+const dayOf = (t: number) => new Date(t * 1000).toISOString().slice(0, 10);
+
+async function upcomingPlans(leagues: League[], perLeague: number, horizonHours: number, perDay = perLeague): Promise<PoolPlan[]> {
   const now = Date.now() / 1000;
   const plans: PoolPlan[] = [];
   for (const league of leagues) {
@@ -34,8 +37,11 @@ async function upcomingPlans(leagues: League[], perLeague: number, horizonHours:
       })
       .sort((a, b) => a.g.markets[0].occurrence! - b.g.markets[0].occurrence!);
     let taken = 0;
+    const byDay = new Map<string, number>();
     for (const { g } of soon) {
       if (taken >= perLeague) break;
+      const day = dayOf(g.markets[0].occurrence! - 3 * 3600);
+      if ((byDay.get(day) ?? 0) >= perDay) continue;
       const sib = siblings(league, g.eventTicker);
       const plan =
         league.sport === "points"
@@ -43,9 +49,13 @@ async function upcomingPlans(leagues: League[], perLeague: number, horizonHours:
           : planSoccerGame(league, g, await kalshi.event(sib.total), sib.btts ? await kalshi.event(sib.btts) : null);
       const start = plan && (await kalshi.startTime(g.eventTicker));
       if (plan && start) plan.kickoff = start - CLOSE_MARGIN;
+      // The estimate above can land on the wrong side of midnight; count by the real kickoff.
+      const kickDay = plan ? dayOf(plan.kickoff) : day;
+      if (plan && (byDay.get(kickDay) ?? 0) >= perDay) continue;
       if (plan && plan.kickoff > now + 3600) {
         plans.push(plan);
         taken++;
+        byDay.set(kickDay, (byDay.get(kickDay) ?? 0) + 1);
       } else log("lister", "game skipped: not enough priced markets", { event: g.eventTicker });
     }
   }
@@ -53,11 +63,13 @@ async function upcomingPlans(leagues: League[], perLeague: number, horizonHours:
 }
 
 const leagues = (arg("leagues", "NBA,NFL,NHL,EPL,UCL") ?? "").split(",").map((k) => LEAGUES.find((l) => l.key === k.trim())).filter((l): l is League => !!l);
-const perLeague = Number(arg("per-league", "3"));
+// Up to --per-day games per league on each of the next three days, so every day on the board has games.
+const perDay = Number(arg("per-day", "3"));
+const perLeague = Number(arg("per-league", "9"));
 const horizon = Number(arg("horizon-hours", "72"));
 
 if (cmd === "plan") {
-  for (const p of await upcomingPlans(leagues, perLeague, horizon))
+  for (const p of await upcomingPlans(leagues, perLeague, horizon, perDay))
     console.log(JSON.stringify({ name: p.name, category: p.category, kickoff: new Date(p.kickoff * 1000).toISOString(), model: p.model, states: p.valid.count(), legs: p.legs.map((l) => l.label) }));
 } else if (cmd === "run") {
   const ctx: Ctx = { conn: connect(), operator: await loadSigner(arg("keypair")!) };
@@ -69,7 +81,7 @@ if (cmd === "plan") {
   }
 
   const discover = async () => {
-    for (const plan of await upcomingPlans(leagues, perLeague, horizon)) {
+    for (const plan of await upcomingPlans(leagues, perLeague, horizon, perDay)) {
       try {
         await createPool(ctx, plan, deposit);
       } catch (e) {

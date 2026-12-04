@@ -1,6 +1,8 @@
 // The picture a shared combo unfurls as: a dark bet slip with the game, the
 // picks and the price, drawn as SVG so it needs no image service.
 
+import { MARK_PATH, MARK_VIEWBOX } from "@predictorial/sdk";
+
 export interface CardInput {
   game: string;
   category: string;
@@ -38,7 +40,7 @@ const DEFS = `<defs>
     <stop offset="1" stop-color="#6a2cf5"/>
   </linearGradient>
   <linearGradient id="mark" x1="0" y1="0" x2="1" y2="1">
-    <stop offset="0" stop-color="#a58bff"/>
+    <stop offset="0" stop-color="#b9a4ff"/>
     <stop offset="1" stop-color="#6a2cf5"/>
   </linearGradient>
   <radialGradient id="halo" cx="0.85" cy="0.05" r="0.7">
@@ -47,12 +49,7 @@ const DEFS = `<defs>
   </radialGradient>
 </defs>`;
 
-const LOGO = `<g transform="scale(1.0625)">
-    <rect width="32" height="32" rx="9" fill="url(#mark)"/>
-    <path d="M8 9.5h6.5M8 16h9M8 22.5h6.5" stroke="#fff" stroke-opacity=".55" stroke-width="2.4" stroke-linecap="round"/>
-    <path d="M14.5 9.5 21 16l-6.5 6.5M17 16h4" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-    <circle cx="23.5" cy="16" r="2.6" fill="#fff"/>
-  </g>
+const LOGO = `<svg width="34" height="34" viewBox="${MARK_VIEWBOX}"><path fill="url(#mark)" d="${MARK_PATH}"/></svg>
   <text x="48" y="26" font-size="24" font-weight="800" letter-spacing="0.5" fill="#f4f2ff">Predictorial</text>`;
 
 function pickRows(picks: string[], top: number, width: number, max: number, chars: number): string {

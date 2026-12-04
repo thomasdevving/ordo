@@ -149,8 +149,7 @@ button {
 
 .mark {
   flex: none;
-  border-radius: 9px;
-  box-shadow: 0 6px 18px -6px rgb(116 73 255 / 0.7);
+  filter: drop-shadow(0 4px 10px rgb(116 73 255 / 0.55));
 }
 
 .nav {
@@ -2519,5 +2518,88 @@ button {
 @keyframes spin {
   to {
     transform: rotate(360deg);
+  }
+}
+
+/* Day pager for upcoming games: one day per page, arrows to move. */
+.day-pager {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+}
+
+.day-arrow {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--surface-2);
+  color: var(--text);
+  cursor: pointer;
+  transition: background 0.15s, opacity 0.15s;
+}
+
+.day-arrow:hover:not(:disabled) {
+  background: var(--violet);
+  color: #fff;
+}
+
+.day-arrow:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.day-label {
+  display: grid;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+}
+
+.day-label strong {
+  font: 800 1.05rem/1.1 var(--display);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.day-label span {
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.day-dots {
+  display: flex;
+  gap: 6px;
+}
+
+.day-dots span {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--line-strong);
+  transition: width 0.2s, background 0.2s;
+}
+
+.day-dots span.none {
+  opacity: 0.45;
+}
+
+.day-dots span.on {
+  width: 20px;
+  background: var(--violet-hi);
+  opacity: 1;
+}
+
+@media (max-width: 420px) {
+  .day-dots {
+    display: none;
   }
 }
