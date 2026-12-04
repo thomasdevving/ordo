@@ -1508,6 +1508,29 @@ button {
   font-weight: 700;
 }
 
+.pick-group + .pick-group {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line-strong);
+}
+
+.pick-group-title {
+  display: grid;
+  gap: 2px;
+  padding: 10px 14px 6px;
+  font: 800 1.05rem/1.1 var(--display);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: var(--violet-hi);
+}
+
+.pick-group-title span {
+  font: 600 0.82rem/1.35 var(--font);
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--faint);
+}
+
 .pick-odds {
   flex: none;
   display: grid;

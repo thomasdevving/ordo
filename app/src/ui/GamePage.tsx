@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { propOf } from "@predictorial/sdk";
 import { IconChevronLeft } from "@tabler/icons-react";
 import type { Pick } from "../sim/combo";
 import type { LegInfo } from "../sim/engine";
@@ -30,6 +31,14 @@ interface Props {
 
 /** One pool: every pick with Yes and No odds. Picks from this page build one combo in the slip. */
 export function GamePage({ view, picks, onPick, back, children }: Props) {
+  const indexed = view.legs.map((l, i) => ({ l, i }));
+  const props = indexed.filter(({ l }) => propOf(l.ticker));
+  const groups: { title: string | null; legs: typeof indexed }[] = props.length
+    ? [
+        { title: null, legs: indexed.filter(({ l }) => !propOf(l.ticker)) },
+        { title: "Player props", legs: props },
+      ]
+    : [{ title: null, legs: indexed }];
   return (
     <article className="game">
       {back && (
@@ -83,17 +92,27 @@ export function GamePage({ view, picks, onPick, back, children }: Props) {
           <h2>Picks</h2>
           <span>Tap Yes or No on any picks to build one combo</span>
         </div>
-        <ul>
-          {view.legs.map((l, i) => (
-            <li key={l.ticker + i} className={picks?.[i] ? "picked" : ""}>
-              <span className="pick-name">{l.yesLabel}</span>
-              <div className="pick-odds">
-                <OddsButton label="Yes" price={view.prices[i]} on={picks?.[i] === "yes"} disabled={!view.open} onClick={() => onPick(i, "yes")} />
-                <OddsButton label="No" price={1 - view.prices[i]} on={picks?.[i] === "no"} disabled={!view.open} onClick={() => onPick(i, "no")} />
-              </div>
-            </li>
-          ))}
-        </ul>
+        {groups.map((g) => (
+          <div key={g.title ?? "game"} className="pick-group">
+            {g.title && (
+              <h3 className="pick-group-title">
+                {g.title}
+                <span>Priced together with the game: a star scoring big goes with a high total.</span>
+              </h3>
+            )}
+            <ul>
+              {g.legs.map(({ l, i }) => (
+                <li key={l.ticker + i} className={picks?.[i] ? "picked" : ""}>
+                  <span className="pick-name">{l.yesLabel}</span>
+                  <div className="pick-odds">
+                    <OddsButton label="Yes" price={view.prices[i]} on={picks?.[i] === "yes"} disabled={!view.open} onClick={() => onPick(i, "yes")} />
+                    <OddsButton label="No" price={1 - view.prices[i]} on={picks?.[i] === "no"} disabled={!view.open} onClick={() => onPick(i, "no")} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
       </section>
       {children}
     </article>

@@ -4,7 +4,7 @@ import { LEAGUES, parseKalshiEvent, parseLedger, type KalshiEvent } from "@predi
 import { openLedgerWrites, poolId, syntheticSource } from "../src/chain";
 import { generateKeyPairSigner } from "@solana/kit";
 import { Limits, transferChecked, transferSol } from "../src/faucet";
-import { kickoffOf, planNflRace, planPointsGame, planSoccerGame, siblings } from "../src/plan";
+import { kickoffOf, pickProp, planNflRace, planPointsGame, planSoccerGame, playerTeam, siblings } from "../src/plan";
 
 const fixture = (t: string): KalshiEvent => parseKalshiEvent(JSON.parse(readFileSync(new URL(`./fixtures/${t}.json`, import.meta.url), "utf8")));
 const league = (k: string) => LEAGUES.find((l) => l.key === k)!;
@@ -15,7 +15,7 @@ describe("points games (NBA: Washington vs Miami)", () => {
   const plan = planPointsGame(league("NBA"), game, fixture("KXNBASPREAD-26DEC03WASMIA"), fixture("KXNBATOTAL-26DEC03WASMIA"))!;
 
   it("finds sibling events from the game ticker", () => {
-    expect(siblings(league("NBA"), game.eventTicker)).toEqual({ spread: "KXNBASPREAD-26DEC03WASMIA", total: "KXNBATOTAL-26DEC03WASMIA", btts: null });
+    expect(siblings(league("NBA"), game.eventTicker)).toEqual({ spread: "KXNBASPREAD-26DEC03WASMIA", total: "KXNBATOTAL-26DEC03WASMIA", btts: null, props: "KXNBAPTS-26DEC03WASMIA" });
   });
 
   it("builds favourite, cover, over and high-over legs in plain words", () => {
@@ -157,5 +157,37 @@ describe("faucet", () => {
     expect([...tc.data!]).toEqual([12, 0, 202, 154, 59, 0, 0, 0, 0, 6]);
     const sol = transferSol(signer, to, 10_000_000n);
     expect([...sol.data!]).toEqual([2, 0, 0, 0, 128, 150, 152, 0, 0, 0, 0, 0]);
+  });
+});
+
+describe("player props (NBA: Philadelphia vs Atlanta)", () => {
+  const game = fixture("KXNBAGAME-26DEC04PHIATL");
+  const props = fixture("KXNBAPTS-26DEC04PHIATL");
+  const plan = planPointsGame(league("NBA"), game, fixture("KXNBASPREAD-26DEC04PHIATL"), fixture("KXNBATOTAL-26DEC04PHIATL"), props)!;
+  const without = planPointsGame(league("NBA"), game, fixture("KXNBASPREAD-26DEC04PHIATL"), fixture("KXNBATOTAL-26DEC04PHIATL"))!;
+
+  it("adds one star points line per team after the game legs", () => {
+    const extra = plan.legs.slice(without.legs.length);
+    expect(extra.length).toBe(2);
+    expect(plan.legs.length).toBeLessThanOrEqual(8);
+    for (const l of extra) expect(l.label).toMatch(/^.+ \d+\+ points$/);
+    const teams = extra.map((l) => playerTeam(props.markets.find((m) => m.ticker === l.ticker)!, "PHI", "ATL"));
+    expect(new Set(teams)).toEqual(new Set(["PHI", "ATL"]));
+  });
+
+  it("prices each prop at Kalshi's mid and leaves the game legs as they were", () => {
+    without.legs.forEach((_, i) => expect(marginal(plan.probs, i)).toBeCloseTo(marginal(without.probs, i), 4));
+    plan.legs.slice(without.legs.length).forEach((l, j) => {
+      const m = props.markets.find((x) => x.ticker === l.ticker)!;
+      expect(marginal(plan.probs, without.legs.length + j)).toBeCloseTo(m.mid!, 4);
+      expect(m.mid!).toBeGreaterThanOrEqual(0.35);
+      expect(m.mid!).toBeLessThanOrEqual(0.65);
+    });
+    expect(plan.valid.count()).toBe(without.valid.count() * 4);
+  });
+
+  it("skips props with a wide or one-sided book", () => {
+    const thin = { ...props, markets: props.markets.map((m) => ({ ...m, bid: 0.1, ask: 0.9 })) };
+    expect(pickProp(thin, league("NBA").props!, "PHI", "ATL")).toBeNull();
   });
 });

@@ -22,5 +22,9 @@ export function noLabel(label: string): string {
   if (conf) return `${conf[1]} don't win the ${conf[2]}`;
   if (label === "Both teams score") return "Not both teams score";
   if (label === "Draw") return "No draw";
+  const scores = /^(.*) scores( a touchdown)?$/.exec(label);
+  if (scores) return `${scores[1]} doesn't score${scores[2] ?? ""}`;
+  const plus = /^(.*) (\d+)\+ (points|goals|touchdowns|rebounds|assists)$/.exec(label);
+  if (plus) return `${plus[1]} under ${plus[2]} ${plus[3]}`;
   return `Not: ${label}`;
 }

@@ -8,7 +8,10 @@ import {
   gameKey,
   legLabel,
   pointsJoint,
+  pointsPropsJoint,
   seriesOf,
+  type PropLeg,
+  type PropSeries,
   type KalshiEvent,
   type KalshiMarket,
   type League,
@@ -61,7 +64,7 @@ const leg = (m: KalshiMarket): PlannedLeg => ({ ticker: m.ticker, label: legLabe
  * over a higher line near 25%. Margin and total are fitted to Kalshi's own
  * spread and total ladders, so the legs are priced consistently.
  */
-export function planPointsGame(league: League, game: KalshiEvent, spread: KalshiEvent | null, total: KalshiEvent | null): PoolPlan | null {
+export function planPointsGame(league: League, game: KalshiEvent, spread: KalshiEvent | null, total: KalshiEvent | null, props: KalshiEvent | null = null): PoolPlan | null {
   const teams = priced(game.markets);
   const kickoff = kickoffOf(game);
   if (teams.length !== 2 || kickoff === null) return null;
@@ -94,8 +97,41 @@ export function planPointsGame(league: League, game: KalshiEvent, spread: Kalshi
   }
   if (legs.length < 2) return null;
 
+  // One star prop per team, when Kalshi has a liquid one; never past the program's 8 legs.
+  const stars = league.props && props ? [pickProp(props, league.props, fc, dc), pickProp(props, league.props, dc, fc)] : [];
+  const chosen = stars.filter((x): x is KalshiMarket => !!x).slice(0, 8 - legs.length);
+  if (chosen.length) {
+    const cfg = league.props!;
+    const propLegs: PropLeg[] = chosen.map((m) => ({ p: m.mid!, total: cfg.total, margin: playerTeam(m, fc, dc) === fc ? cfg.margin : -cfg.margin }));
+    const { probs, valid } = pointsPropsJoint(legs.map((l) => l.on), margin, totalFit, propLegs);
+    return { key: game.eventTicker, name: game.title, category: league.name, kickoff, legs: [...legs.map((l) => leg(l.market)), ...chosen.map(leg)], probs, valid, model: "points" };
+  }
   const { probs, valid } = pointsJoint(legs.map((l) => l.on), margin, totalFit);
   return { key: game.eventTicker, name: game.title, category: league.name, kickoff, legs: legs.map((l) => leg(l.market)), probs, valid, model: "points" };
+}
+
+/** Which of the two teams a prop's player is on, from the player segment of its ticker ("ATLOOKONGWU17-15"). */
+export function playerTeam(m: KalshiMarket, a: string, b: string): string | null {
+  const player = m.ticker.split("-").at(-2) ?? "";
+  // Longest code first, so "NYI" isn't read as "NY".
+  return [a, b].sort((x, y) => y.length - x.length).find((c) => player.startsWith(c)) ?? null;
+}
+
+/**
+ * A team's prop leg: for "line" props the star's line nearest even money
+ * (the biggest line priced 35–65%), for "scorer" props the likeliest scorer
+ * (1+, priced 15–70%). Both need a tight two-sided book.
+ */
+export function pickProp(event: KalshiEvent, cfg: PropSeries, team: string, other: string): KalshiMarket | null {
+  const ok = event.markets.filter(
+    (m) => m.status === "active" && m.mid !== null && m.bid !== null && m.ask !== null && m.bid > 0 && m.ask - m.bid <= 0.06 && m.floorStrike !== null && playerTeam(m, team, other) === team,
+  );
+  if (cfg.kind === "line") {
+    const near = ok.filter((m) => m.mid! >= 0.35 && m.mid! <= 0.65);
+    return near.sort((x, y) => y.floorStrike! - x.floorStrike! || Math.abs(x.mid! - 0.5) - Math.abs(y.mid! - 0.5))[0] ?? null;
+  }
+  const scorers = ok.filter((m) => m.floorStrike === 0.5 && m.mid! >= 0.15 && m.mid! <= 0.7);
+  return scorers.sort((x, y) => y.mid! - x.mid!)[0] ?? null;
 }
 
 /** Soccer: home win, away win, over 2.5 goals, both teams score, from the Poisson score model. */
@@ -126,6 +162,7 @@ export function siblings(league: League, gameEvent: string) {
     spread: league.spread ? `${league.spread}-${k}` : null,
     total: `${league.total}-${k}`,
     btts: league.btts ? `${league.btts}-${k}` : null,
+    props: league.props ? `${league.props.series}-${k}` : null,
   };
 }
 

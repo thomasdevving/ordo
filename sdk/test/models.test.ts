@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { categoryOf, constrainedJoint, constraintMask, fitLadder, legLabel, normCdf, OutcomeSet, pointsJoint } from "../src";
+import { categoryOf, constrainedJoint, constraintMask, fitLadder, legLabel, noLabel, normCdf, OutcomeSet, pointsJoint, pointsPropsJoint } from "../src";
 
 const marginal = (probs: number[], leg: number) => probs.reduce((s, p, w) => (((w >> leg) & 1) === 1 ? s + p : s), 0);
 
@@ -95,5 +95,52 @@ describe("Kalshi labels", () => {
     expect(legLabel(m("KXSOLD26-27JAN0100-T99.99", "100 or above"))).toBe("SOL $100 or above");
     expect(categoryOf("KXBTCY-27JAN0100-B62500")).toBe("Crypto");
     expect(categoryOf("KXUCLGAME-26DEC08VIKFEY-VIK")).toBe("Champions League");
+  });
+});
+
+describe("player props", () => {
+  const legs = [
+    { on: "margin" as const, line: 0 },
+    { on: "margin" as const, line: 5.5 },
+    { on: "total" as const, line: 226.5 },
+  ];
+  const margin = { mean: 4, sd: 12 };
+  const total = { mean: 226, sd: 18 };
+  const star = { p: 0.48, total: 0.35, margin: 0.15 };
+  const rival = { p: 0.52, total: 0.35, margin: -0.15 };
+  const { probs, valid } = pointsPropsJoint(legs, margin, total, [star, rival]);
+  const legP = (i: number) => probs.reduce((s, p, w) => (((w >> i) & 1) === 1 ? s + p : s), 0);
+  const both = (i: number, j: number) => probs.reduce((s, p, w) => (((w >> i) & 1) && ((w >> j) & 1) ? s + p : s), 0);
+
+  it("keeps each leg at its own price", () => {
+    const game = pointsJoint(legs, margin, total);
+    for (let i = 0; i < 3; i++) expect(legP(i)).toBeCloseTo(game.probs.reduce((s, p, w) => (((w >> i) & 1) === 1 ? s + p : s), 0), 6);
+    expect(legP(3)).toBeCloseTo(0.48, 6);
+    expect(legP(4)).toBeCloseTo(0.52, 6);
+    expect(probs.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 9);
+  });
+
+  it("ties props to the game: stars land with the over, and with their own team winning", () => {
+    expect(both(3, 2)).toBeGreaterThan(legP(3) * legP(2) + 0.02);
+    expect(both(4, 3)).toBeGreaterThan(legP(4) * legP(3));
+    // The favourite's star goes with the favourite winning; the underdog's against it.
+    expect(both(3, 0)).toBeGreaterThan(legP(3) * legP(0));
+    expect(both(4, 0)).toBeLessThan(legP(4) * legP(0));
+  });
+
+  it("keeps impossible game combos out, whatever the props do", () => {
+    // Covering 5.5 while losing can't happen.
+    for (let w = 0; w < 32; w++) if ((w & 2) && !(w & 1)) expect(valid.contains(w)).toBe(false);
+    expect(valid.count()).toBe(pointsJoint(legs, margin, total).valid.count() * 4);
+  });
+
+  it("labels props in plain words, both ways", () => {
+    expect(legLabel({ ticker: "KXNBAPTS-26DEC04PHIATL-ATLOOKONGWU17-15", title: "", yesSubTitle: "Onyeka Okongwu: 15+" })).toBe("Onyeka Okongwu 15+ points");
+    expect(legLabel({ ticker: "KXNFLTD-26DEC06CINCLE-CLEHFANNIN44-1", title: "", yesSubTitle: "Harold Fannin Jr.: 1+" })).toBe("Harold Fannin Jr. scores a touchdown");
+    expect(legLabel({ ticker: "KXNHLGOAL-26DEC04SJNYI-SJAGAUDETTE81-1", title: "", yesSubTitle: "Adam Gaudette: 1+" })).toBe("Adam Gaudette scores");
+    expect(noLabel("Onyeka Okongwu 15+ points")).toBe("Onyeka Okongwu under 15 points");
+    expect(noLabel("Harold Fannin Jr. scores a touchdown")).toBe("Harold Fannin Jr. doesn't score a touchdown");
+    expect(noLabel("Adam Gaudette scores")).toBe("Adam Gaudette doesn't score");
+    expect(categoryOf("KXNHLGOAL-26DEC04SJNYI-SJAGAUDETTE81-1")).toBe("NHL");
   });
 });

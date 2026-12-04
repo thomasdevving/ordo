@@ -70,6 +70,23 @@ export function parseKalshiEvent(json: unknown): KalshiEvent {
   return { eventTicker: String(e.event_ticker ?? ""), seriesTicker: String(e.series_ticker ?? ""), title: String(e.title ?? ""), markets };
 }
 
+/**
+ * Player props a league's pools take: one Kalshi series of "player: N+ stat"
+ * ladders. `kind` picks the leg: "line" takes the star's line nearest 50%,
+ * "scorer" the likeliest player to score at all. `total` and `margin` are the
+ * assumed correlations of the player's output with the game total and with
+ * his own team's margin; they shape combos, while each leg's own price stays
+ * Kalshi's.
+ */
+export interface PropSeries {
+  series: string;
+  kind: "line" | "scorer";
+  /** "points", "touchdowns", "goals". */
+  noun: string;
+  total: number;
+  margin: number;
+}
+
 export interface League {
   key: string;
   name: string;
@@ -78,15 +95,46 @@ export interface League {
   total: string;
   spread?: string;
   btts?: string;
+  props?: PropSeries;
   /** Typical spread of the final margin and total, used when a ladder is too thin to fit. */
   marginSd?: number;
   totalSd?: number;
 }
 
 export const LEAGUES: League[] = [
-  { key: "NBA", name: "NBA", sport: "points", game: "KXNBAGAME", spread: "KXNBASPREAD", total: "KXNBATOTAL", marginSd: 12, totalSd: 18 },
-  { key: "NFL", name: "NFL", sport: "points", game: "KXNFLGAME", spread: "KXNFLSPREAD", total: "KXNFLTOTAL", marginSd: 13.5, totalSd: 13 },
-  { key: "NHL", name: "NHL", sport: "points", game: "KXNHLGAME", spread: "KXNHLSPREAD", total: "KXNHLTOTAL", marginSd: 2.3, totalSd: 2.2 },
+  {
+    key: "NBA",
+    name: "NBA",
+    sport: "points",
+    game: "KXNBAGAME",
+    spread: "KXNBASPREAD",
+    total: "KXNBATOTAL",
+    props: { series: "KXNBAPTS", kind: "line", noun: "points", total: 0.35, margin: 0.15 },
+    marginSd: 12,
+    totalSd: 18,
+  },
+  {
+    key: "NFL",
+    name: "NFL",
+    sport: "points",
+    game: "KXNFLGAME",
+    spread: "KXNFLSPREAD",
+    total: "KXNFLTOTAL",
+    props: { series: "KXNFLTD", kind: "scorer", noun: "touchdowns", total: 0.35, margin: 0.2 },
+    marginSd: 13.5,
+    totalSd: 13,
+  },
+  {
+    key: "NHL",
+    name: "NHL",
+    sport: "points",
+    game: "KXNHLGAME",
+    spread: "KXNHLSPREAD",
+    total: "KXNHLTOTAL",
+    props: { series: "KXNHLGOAL", kind: "scorer", noun: "goals", total: 0.4, margin: 0.15 },
+    marginSd: 2.3,
+    totalSd: 2.2,
+  },
   { key: "EPL", name: "Premier League", sport: "soccer", game: "KXEPLGAME", total: "KXEPLTOTAL", btts: "KXEPLBTTS" },
   { key: "UCL", name: "Champions League", sport: "soccer", game: "KXUCLGAME", total: "KXUCLTOTAL", btts: "KXUCLBTTS" },
 ];
@@ -105,7 +153,13 @@ export const gameKey = (eventTicker: string) => eventTicker.split("-").slice(1).
 
 export function leagueOf(ticker: string): League | null {
   const s = seriesOf(ticker);
-  return LEAGUES.find((l) => [l.game, l.total, l.spread, l.btts].includes(s)) ?? null;
+  return LEAGUES.find((l) => [l.game, l.total, l.spread, l.btts, l.props?.series].includes(s)) ?? null;
+}
+
+/** The prop series a ticker belongs to, if it is a player prop. */
+export function propOf(ticker: string): PropSeries | null {
+  const s = seriesOf(ticker);
+  return LEAGUES.find((l) => l.props?.series === s)?.props ?? null;
 }
 
 /** Crypto price series name their asset: KXSOLD26 -> SOL, KXBTCY -> BTC. */
@@ -124,6 +178,14 @@ export function legLabel(m: Pick<KalshiMarket, "ticker" | "title" | "yesSubTitle
   const sub = m.yesSubTitle.trim();
   if (FUTURES[s] && sub) return FUTURES[s].label(sub);
   if (s.endsWith("GAME")) return sub === "Tie" ? "Draw" : `${sub} win`;
+  const prop = propOf(m.ticker);
+  if (prop) {
+    // "Onyeka Okongwu: 15+" -> "Onyeka Okongwu 15+ points"; a 1+ scorer prop reads as "scores".
+    const [player, n] = sub.split(/:\s*/);
+    if (n === "1+" && prop.noun === "touchdowns") return `${player} scores a touchdown`;
+    if (n === "1+" && prop.noun === "goals") return `${player} scores`;
+    return `${player} ${n ?? ""} ${prop.noun}`.replace(/\s+/g, " ").trim();
+  }
   if (s.endsWith("BTTS")) return "Both teams score";
   if (s.endsWith("TOTAL") && sub.startsWith("Over")) return sub.replace(/ scored$/, "");
   const asset = cryptoAsset(m.ticker);

@@ -375,3 +375,83 @@ export function constrainedJoint(marginals: number[], valid: OutcomeSet, iterati
   }
   return p;
 }
+
+/** A player prop leg: Kalshi's price, and the player's correlation with the game total and the favourite's margin. */
+export interface PropLeg {
+  p: number;
+  /** Correlation of the player's output with the combined total. */
+  total: number;
+  /** With the favourite's margin: positive for the favourite's players, negative for the underdog's. */
+  margin: number;
+}
+
+/**
+ * Points-game legs plus player props in one table. The game is the margin and
+ * total normals of `pointsJoint`; each player's output is a latent normal tied
+ * to them by the given correlations and otherwise independent, so two stars
+ * in a high-scoring game tend to land together. Integrated on a grid, then
+ * fitted (iterative proportional fitting) so every leg's own price is exactly
+ * its target; the correlations only shape the combos. Props come after the
+ * game legs in leg order.
+ */
+export function pointsPropsJoint(legs: PointsLeg[], margin: Normal, total: Normal, props: PropLeg[], grid = 121): { probs: number[]; valid: OutcomeSet } {
+  const game = pointsJoint(legs, margin, total);
+  const k = legs.length;
+  const n = k + props.length;
+  const size = 1 << n;
+  const gameMarginals = Array.from({ length: k }, (_, i) => game.probs.reduce((s, p, w) => (((w >> i) & 1) === 1 ? s + p : s), 0));
+  const cut = props.map((q) => -normInv(Math.min(0.995, Math.max(0.005, q.p))));
+  const noise = props.map((q) => Math.sqrt(Math.max(1e-4, 1 - q.total ** 2 - q.margin ** 2)));
+  const probs = new Array<number>(size).fill(0);
+  const pdf = (z: number) => Math.exp(-z * z / 2);
+  const step = 10 / (grid - 1);
+  const propP = new Array<number>(props.length);
+  for (let a = 0; a < grid; a++) {
+    const zm = -5 + a * step;
+    const m = margin.mean + margin.sd * zm;
+    for (let b = 0; b < grid; b++) {
+      const zt = -5 + b * step;
+      const t = total.mean + total.sd * zt;
+      const wgt = pdf(zm) * pdf(zt);
+      let g = 0;
+      legs.forEach((leg, i) => {
+        if ((leg.on === "margin" ? m : t) > leg.line) g |= 1 << i;
+      });
+      if (!game.valid.contains(g)) continue;
+      props.forEach((q, i) => (propP[i] = normCdf((q.margin * zm + q.total * zt - cut[i]) / noise[i])));
+      // Props are independent given the game, so each combination is a product.
+      for (let mask = 0; mask < 1 << props.length; mask++) {
+        let p = wgt;
+        for (let i = 0; i < props.length; i++) p *= ((mask >> i) & 1) === 1 ? propP[i] : 1 - propP[i];
+        probs[g | (mask << k)] += p;
+      }
+    }
+  }
+  const states: number[] = [];
+  for (let w = 0; w < size; w++) if (game.valid.contains(w & ((1 << k) - 1))) states.push(w);
+  const valid = OutcomeSet.fromStates(states);
+  return { probs: fitMarginals(probs, [...gameMarginals, ...props.map((q) => q.p)], valid), valid };
+}
+
+/** Rescale a joint table (zeros stay zero) until each leg's YES probability matches `marginals`. */
+export function fitMarginals(start: number[], marginals: number[], valid: OutcomeSet, iterations = 500): number[] {
+  let p = start.map((x, w) => (valid.contains(w) ? Math.max(x, 1e-12) : 0));
+  const norm = (q: number[]) => {
+    const s = q.reduce((a, b) => a + b, 0);
+    return q.map((x) => x / s);
+  };
+  p = norm(p);
+  for (let it = 0; it < iterations; it++) {
+    let worst = 0;
+    marginals.forEach((target, i) => {
+      const m = Math.min(1 - 1e-6, Math.max(1e-6, target));
+      const cur = p.reduce((s, x, w) => (((w >> i) & 1) === 1 ? s + x : s), 0);
+      worst = Math.max(worst, Math.abs(cur - m));
+      if (cur <= 0 || cur >= 1) return;
+      p = p.map((x, w) => (((w >> i) & 1) === 1 ? (x * m) / cur : (x * (1 - m)) / (1 - cur)));
+    });
+    p = norm(p);
+    if (worst < 1e-10) break;
+  }
+  return p;
+}

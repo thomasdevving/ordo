@@ -45,7 +45,7 @@ async function upcomingPlans(leagues: League[], perLeague: number, horizonHours:
       const sib = siblings(league, g.eventTicker);
       const plan =
         league.sport === "points"
-          ? planPointsGame(league, g, sib.spread ? await kalshi.event(sib.spread) : null, await kalshi.event(sib.total))
+          ? planPointsGame(league, g, sib.spread ? await kalshi.event(sib.spread) : null, await kalshi.event(sib.total), sib.props ? await kalshi.event(sib.props).catch(() => null) : null)
           : planSoccerGame(league, g, await kalshi.event(sib.total), sib.btts ? await kalshi.event(sib.btts) : null);
       const start = plan && (await kalshi.startTime(g.eventTicker));
       if (plan && start) plan.kickoff = start - CLOSE_MARGIN;
