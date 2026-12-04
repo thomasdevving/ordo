@@ -1,4 +1,4 @@
-import type { Address } from "@solana/kit";
+import { isAddress, type Address } from "@solana/kit";
 import { OutcomeSet } from "./outcome";
 
 /** A shareable combo: which cluster, which outcome set, and a suggested stake. */
@@ -57,9 +57,11 @@ export function parseActionUrl(url: string): ComboLink {
   if (inner && !u.searchParams.get("set")) u = new URL(inner.replace(/^solana-action:/, ""));
   const cluster = u.searchParams.get("cluster");
   const set = u.searchParams.get("set");
-  if (!cluster || !set || set.length !== 64) throw new Error("not a combo action url");
+  if (!cluster || !isAddress(cluster) || !set || !/^[0-9a-f]{64}$/i.test(set)) throw new Error("not a combo action url");
   const amount = u.searchParams.get("amount");
-  const ref = u.searchParams.get("ref");
+  // A referrer that isn't a real address is dropped, never echoed into a page or URL.
+  const raw = u.searchParams.get("ref");
+  const ref = raw && isAddress(raw) ? raw : null;
   return {
     cluster: cluster as Address,
     set: OutcomeSet.fromHex(set),

@@ -13,6 +13,12 @@ pub const MAX_STATES: usize = 1 << MAX_LEGS;
 
 /// Clusters that never resolve void this long after close.
 pub const RESOLVE_GRACE_SECONDS: i64 = 14 * 24 * 60 * 60;
+/// A hedge may cost at most the pool's own price for that pick plus this much
+/// (in bps of $1), so the vault never overpays for cover.
+pub const HEDGE_PRICE_TOLERANCE_BPS: u64 = 500;
+/// After a void, refunds and LP withdrawals wait this long at most for
+/// outstanding hedges to be redeemed, so no one exits before their payout lands.
+pub const HEDGE_REDEEM_GRACE_SECONDS: i64 = 30 * 24 * 60 * 60;
 
 /// Most base entries one update_base call may write.
 pub const MAX_BASE_CHUNK: usize = 64;

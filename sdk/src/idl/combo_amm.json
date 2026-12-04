@@ -51,6 +51,27 @@
           "name": "token_program"
         },
         {
+          "name": "book",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  104,
+                  101,
+                  100,
+                  103,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "cluster"
+              }
+            ]
+          }
+        },
+        {
           "name": "event_authority"
         },
         {
@@ -785,6 +806,30 @@
           "writable": true
         },
         {
+          "name": "book",
+          "docs": [
+            "settle once its hedges are redeemed."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  104,
+                  101,
+                  100,
+                  103,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "cluster"
+              }
+            ]
+          }
+        },
+        {
           "name": "event_authority"
         },
         {
@@ -1112,6 +1157,27 @@
         },
         {
           "name": "token_program"
+        },
+        {
+          "name": "book",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  104,
+                  101,
+                  100,
+                  103,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "cluster"
+              }
+            ]
+          }
         },
         {
           "name": "event_authority"
@@ -1545,6 +1611,21 @@
       "code": 6028,
       "name": "HedgeDoesNotHelp",
       "msg": "A hedge must improve the vault's worst case"
+    },
+    {
+      "code": 6029,
+      "name": "HedgeTooExpensive",
+      "msg": "A hedge may not cost more than the pool's own price for that pick"
+    },
+    {
+      "code": 6030,
+      "name": "HedgesOutstanding",
+      "msg": "Redeem the vault's hedges first"
+    },
+    {
+      "code": 6031,
+      "name": "SelfReferral",
+      "msg": "A trader can't be their own integrator"
     }
   ],
   "types": [

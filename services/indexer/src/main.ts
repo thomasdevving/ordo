@@ -91,7 +91,8 @@ async function listen() {
 
 // Usernames and groups sit next to the snapshot, so they survive restarts on the same volume.
 const socialFile = snapshot ? `${dirname(snapshot)}/social.json` : undefined;
-serve(port, conn.rpc, store, new Social(socialFile));
+// The API gets its own RPC queue, so visitors can't hold up indexing.
+serve(port, connect().rpc, store, new Social(socialFile));
 log("indexer", "listening", { port });
 void listen();
 const intervalMs = Number(arg("interval", "5")) * 1000;

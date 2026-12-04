@@ -1,7 +1,11 @@
 # Devnet receipts
 
-Every instruction of both programs, run on Solana devnet on 4 December 2026 against the
-deployed programs:
+The instructions of both programs, run on Solana devnet on 4 December 2026. These runs
+used the programs as deployed that morning; the [security fixes](security.md) were deployed
+later the same day. They change the accounts some instructions take and refuse a few things
+these runs didn't do (voiding an open pool, settling with hedges outstanding). Not shown here: one-time setup (`init_config`, `init_mirror_config`), key
+changes (`set_admin`, `set_relayer`), `withdraw_exchange`, and `settle_from_pyth`, which can't
+run before a real settle time and is covered by LiteSVM (last section).
 
 - combo-amm [`3mM5F89k…`](https://explorer.solana.com/address/3mM5F89kY5tUsziz8gDmAro3JVPH6e1UA1xSdkxMBpPD?cluster=devnet)
 - ledger-mirror [`6wGrPDQS…`](https://explorer.solana.com/address/6wGrPDQSWTPToFXg4fTUTqbbyoQM7J8cojmroqMFoZYk?cluster=devnet)
@@ -57,6 +61,72 @@ Pool C [`G8FWSXxt…`](https://explorer.solana.com/address/G8FWSXxtP2GCbzuHhZMLH
 
 Outcome: pool A's winning combo paid $23.41 to the trader. Pool B refunded the trader's stake.
 Both pools returned the liquidity to the LP. Pool C closed with nothing in it.
+
+## In play
+
+`scripts/src/devnet-live.ts` on pool [`DT7fFj8p…`](https://explorer.solana.com/address/DT7fFj8pNQMaYrcK8pCs9eddGnPrBbo21hmNNJnbzAfd?cluster=devnet): the keeper turns the pool live before kickoff, keeps its price fresh, reprices, pauses on a jump and ends the window; the deployed keeper then closes and resolves it.
+
+| Instruction | What happened | Transaction |
+|---|---|---|
+| `trade (buy)` | Pre-match bet before the pool went live | [`3wy9iDr8…`](https://explorer.solana.com/tx/3wy9iDr8A97p1UMxtTxKvYvAFeFPYCE6Wpe8qNoYB9hH8saYADuiwjxHrNJWZR8eBBhwrChtCbCYyJ4xjCmUQY1Y?cluster=devnet) |
+| `set_live` | Keeper turns live trading on before kickoff | [`3jHC11nB…`](https://explorer.solana.com/tx/3jHC11nBEwzPSKQQeMxMz2t6VodxWMjdbu5UMoPgDSzFCsyXYTXU1T8PaTxsWN58BipuYXhr3d2g2mfCNfQ2tPVv?cluster=devnet) |
+| `trade (buy)` | Pre-match bet on a live pool (no live fee yet) | [`24yUZ4n8…`](https://explorer.solana.com/tx/24yUZ4n8V66crwxrgV28UUTgQ534QzdyqeD7R6fUT8qX7icXyWfwWLhSzzzfg9uEtJGTc5fe2dFsaKqYeYqZwExK?cluster=devnet) |
+| `set_live` | Keeper heartbeat: price marked fresh | [`QqzwFj9g…`](https://explorer.solana.com/tx/QqzwFj9g2T1GZRwwwCn49AadhVCbY91MmhhiT7ZzXQvpfgU1A3H6aUmrWNZYRyycMwV968ekGUpk6KKoxCydkQE?cluster=devnet) |
+| `trade (buy)` | In-play bet, live fee included | [`4UhMB1jb…`](https://explorer.solana.com/tx/4UhMB1jbEgGZpDxk8wVp4wxzY9GpPwK7qxpizLU3hxXcqTGSvsWnNqSJJw4wmNzjnXsN5enhTPH3N7mPHTE9mLiK?cluster=devnet) |
+| `update_base` | Keeper reprices from new leg prices | [`4n2B3k5S…`](https://explorer.solana.com/tx/4n2B3k5SoCSSJ9iz5DekqQ4jXSoG1EzcaMCrRmXhKnt9c2KxpE4ZtcAbuWwCD5bfX4hEq3Y9wtojjvRSgzyGvDiG?cluster=devnet) |
+| `trade (buy)` | In-play bet at the new price | [`42B7wDWh…`](https://explorer.solana.com/tx/42B7wDWhLJCp29vrckBKRdJJbsADVFqx6gTYo2WgnmF2tJNNxn9PzaGk4DwhN5jr5E1ZV9uKCjBsCW2hLRVSzQ2Z?cluster=devnet) |
+| `trade (buy)` | In-play bet on Leg 1 YES, held to settlement | [`2MUAFB73…`](https://explorer.solana.com/tx/2MUAFB73Kwnx867WsBd7WRfAY9Sv9HEdUhdW623GvXjwkMWmGXh1A1Fo49LuJWVd4PgMufS5NQN9XGqtTCgcD3CC?cluster=devnet) |
+| `trade (sell)` | Cash out in play | [`BdHPM3oh…`](https://explorer.solana.com/tx/BdHPM3ohzeiibuKGfVgXSQGECGKcghiCWaDztbG8FTTK2fpJaXHLw7Tk7xC9vGZEKwiXTWaHRr8VQGkFW8qSyWH?cluster=devnet) |
+| `set_live` | Keeper pauses betting (price jump) | [`55RVxf9s…`](https://explorer.solana.com/tx/55RVxf9sAmaRZvp5bbCSbjVXJfiYssN8hcx6XMioXNrY9nt8NveatpaE7Q693Ra4CRsxPLWBeNqaq3KFEDWk2Kqe?cluster=devnet) |
+| `set_live` | Keeper resumes betting | [`2z1gbGxe…`](https://explorer.solana.com/tx/2z1gbGxezZXPkSu8dmxTo3eo37jxwTntNZDfS4zAQNXn63NPJNAueGB8nCYVJbpJWBDyzL32ZJ6qJH15X18f8u9K?cluster=devnet) |
+| `set_live` | Keeper heartbeat: price fresh again | [`3fVmaKre…`](https://explorer.solana.com/tx/3fVmaKrejRaeqT8pbB4tx4sayg1hRrQMScKFRYCSTaVvCaSooKSjGNujJwfoE7Cg1vx64CU3HZqeU5D9st55szWT?cluster=devnet) |
+| `set_live` | Keeper ends live betting (leg decided) | [`dKLt4KGG…`](https://explorer.solana.com/tx/dKLt4KGG2QS9427UU9UM7DdgSjwJsWoJhWDgPXkmxeE2tyJkK5bgJegvyEh1RZUwoFvEhbADrx6KmbHTw9NWTY5?cluster=devnet) |
+| `claim` | Winning in-play bet claimed | [`4UKfD8u7…`](https://explorer.solana.com/tx/4UKfD8u7TMEcU1V4CMzP2qV7S8wymhLKSqvDkMuEmDDzxTcG1cDDUX8rW3zR7LZ8nPBoeADysAg4YFF2jVuGtsRj?cluster=devnet) |
+| `claim` | Losing bet closed, nothing paid | [`4Vt1xmtV…`](https://explorer.solana.com/tx/4Vt1xmtVVpkpdnuMLMeYZwshmxYHj8vKXfG3HZ1Jcnp5HJaVYqHShqRMLhoW9Mf8RTgcHSaajFHforSZKSiS25Df?cluster=devnet) |
+
+Also checked on the way: bets are refused while paused (`LiveSuspended`), on a stale price (`PriceStale`), without the live account (`LiveAccountMissing`) and after the window (`TradingClosed`); only the keeper can post live state; the pool can't be closed while the window runs; the in-play bet was charged within 0.01% of the SDK's quote, live fee included; the winning in-play bet paid 5.593854 USDC.
+
+## Edit a bet, roll a win
+
+`scripts/src/devnet-carry.ts` on pools [`39qRGRpd…`](https://explorer.solana.com/address/39qRGRpdncMYQxUnA7SkW4GAQSUGA4h81ex8dRD9narf?cluster=devnet) and [`BEtxTCG9…`](https://explorer.solana.com/address/BEtxTCG9Kz67RASoSU5614xeFoxKCwpcEvgKhsz8MrQd?cluster=devnet). An edit sells the old bet and buys the new one in one transaction; a roll claims a settled win and bets it on the next pool in one transaction.
+
+| Instruction | What happened | Transaction |
+|---|---|---|
+| `trade (buy)` | Bet to edit later | [`4MtBY2xg…`](https://explorer.solana.com/tx/4MtBY2xgqz5nntQr9NehQJix1p8FnvSDRTGkD3uUNpug5HGNY8rugyEoiCrnuQDR3EE5YDSAwDEZJ3yQ9Wb5anbJ?cluster=devnet) |
+| `trade (sell) + trade (buy)` | Edit: swap the bet for Leg 1 YES | [`5AWNWx7k…`](https://explorer.solana.com/tx/5AWNWx7kMvmKHPb3hpvf48EMCkQs82p5TZFn5mqhVtvb7YM5WA7UrguWCrELx5BnD5JnBMQ4BX7cMqadMvXufdk6?cluster=devnet) |
+| `claim + trade (buy)` | Roll: claim the win and bet it on pool B | [`5Ei74VdG…`](https://explorer.solana.com/tx/5Ei74VdG9nMXmHBiqUeyfGgDS2tfZHdXeo9QWaeqryPjNrAPWqNkWPW1QShGmj4AVFok1497HheLGust5vwu5mz7?cluster=devnet) |
+
+An edit that changes nothing is refused, edits stop at kickoff, and the new bet held exactly the quoted shares.
+
+## Hedging
+
+`scripts/src/devnet-hedge.ts` on pool [`Gz2HX4aQ…`](https://explorer.solana.com/address/Gz2HX4aQv53s5y5c4FmMdvheXF1EkFEbTgsMMS8gWJDa?cluster=devnet). A bettor backs both picks, so the vault's exposure sits on one outcome; the keeper's planner then buys cover through the devnet outcome exchange.
+
+| Instruction | What happened | Transaction |
+|---|---|---|
+| `trade (buy)` | Bettor backs both legs | [`56mWi1ZS…`](https://explorer.solana.com/tx/56mWi1ZS1GhSxHFqbUWAXiVkokJcnVnjyHKH39RM76Bd5iYegBdtCYK2Gi2uuQcVRhjvwdbRT7h2L7Dqyc4T9QZC?cluster=devnet) |
+| `open_exchange` | Open the leg's outcome exchange | [`64UnySa5…`](https://explorer.solana.com/tx/64UnySa5BaggCzaFPAMB54TSdZfrZSGPgBjfR1DgWLDb7oKwctymoUTLcAE2dQeyptejU8tp9nT52josxhjwnYeg?cluster=devnet) |
+| `open_exchange` | Open the leg's outcome exchange | [`rsef79My…`](https://explorer.solana.com/tx/rsef79Myb1DyDs8RbnBcbHihGjuqBcijp6YwS2uGjXiqJchFVxU4LBm734Q8zKW34h59kBBL365vt3SYxXNqRkV?cluster=devnet) |
+| `quote_exchange / hedge` | Keeper hedges Leg 2 YES | [`281Kxt1V…`](https://explorer.solana.com/tx/281Kxt1VfF6wvJqj52RK7ihBsmusog7qAD9Ex86PP91taKWnZAnofrHsnDw1Egce19Abtcnw8Ufsw9JzyXfz7ix7?cluster=devnet) |
+| `redeem_hedge` | Both legs settle YES; the pool is closed, so the hedge pays back into the vault | [`5yuU3rBi…`](https://explorer.solana.com/tx/5yuU3rBi634oPNjz6kBeVJU9TKknag6YiNqwK65VQaMwLR3a9qVtg98sALSggX7wwJJBkpvC2F5jzp7Ft957jAXA?cluster=devnet) |
+| `resolve_cluster` | Settles YES/YES with the hedge book empty | [`2xVtkLiS…`](https://explorer.solana.com/tx/2xVtkLiSsEHyXkLRPQdyLL8xjWrpj9osrLBbProxsoWLadfPBT5cvDSd6oHXgWMQYRo9TMKCNihgeZuZqGUZgeAS?cluster=devnet) |
+| `claim` | The bettor is paid | [`JpqJ4swK…`](https://explorer.solana.com/tx/JpqJ4swKZGRVYkLhBcvMQUwYyjgTvuUQBnXA4SiTD9aQCJH9R9nXSUMzaGkjEs4on58rFthPM71Em2FWMm5nALu?cluster=devnet) |
+
+What the run checked:
+
+- a hedge that doesn't lower the vault's worst case is refused (`HedgeDoesNotHelp`);
+- the keeper chose Leg 2 YES at an ask of 0.465 (Kalshi mid plus 1.5¢);
+- vault cash paid 2.999999 USDC for 6.45161 tokens;
+- the tokens lowered the liability on every outcome where Leg 2 is YES, and nowhere else;
+- the vault's surplus over its worst outcome grew from 183.12 to 186.57 USDC;
+- the hedge book holds the tokens and their cost, and the indexer reports them on `/markets`.
+- once the pool closed and both legs settled YES, redeeming paid 6.45161 USDC back into the vault and cleared the hedge book;
+- the pool then settled YES/YES with 25.092828 USDC reserved for 25.092828 owed, and the bettor was paid all of it.
+
+This run used the program as it was before the [security fixes](security.md) of
+4 December. Its order (redeem after close, then resolve, then claim) is the one
+the program now enforces: resolving refuses while hedges are outstanding, and
+redeeming refuses while the pool is still trading.
 
 ## Crypto legs settle from Pyth
 

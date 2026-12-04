@@ -530,7 +530,7 @@ impl Env {
     }
 
     pub fn resolve(&mut self, cluster: &ClusterHandle) -> TxResult {
-        let mut accounts = combo_amm::accounts::ResolveCluster { event_authority: event_authority(), program: combo_amm::ID, config: self.config, cluster: cluster.key }
+        let mut accounts = combo_amm::accounts::ResolveCluster { event_authority: event_authority(), program: combo_amm::ID, config: self.config, cluster: cluster.key, book: hedge_book(&cluster.key) }
             .to_account_metas(None);
         for &l in &cluster.legs {
             accounts.push(AccountMeta::new_readonly(self.legs[l].leg, false));
@@ -573,6 +573,7 @@ impl Env {
                 owner_token: *owner_token,
                 mint: self.mint,
                 token_program: TOKEN_PROGRAM,
+                book: hedge_book(&cluster.key),
             }
             .to_account_metas(None),
             data: combo_amm::instruction::Claim {}.data(),
@@ -591,6 +592,7 @@ impl Env {
                 owner_token: *owner_token,
                 mint: self.mint,
                 token_program: TOKEN_PROGRAM,
+                book: hedge_book(&cluster.key),
             }
             .to_account_metas(None),
             data: combo_amm::instruction::WithdrawLp {}.data(),
@@ -657,4 +659,9 @@ impl Rng {
     pub fn unit(&mut self) -> f64 {
         (self.next() >> 11) as f64 / (1u64 << 53) as f64
     }
+}
+
+/// The cluster's hedge book PDA (passed to resolve, claim and withdraw).
+pub fn hedge_book(cluster: &Pubkey) -> Pubkey {
+    Pubkey::find_program_address(&[combo_amm::constants::HEDGE_SEED, cluster.as_ref()], &combo_amm::ID).0
 }

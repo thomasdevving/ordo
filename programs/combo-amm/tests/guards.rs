@@ -280,3 +280,12 @@ fn set_admin_moves_leg_registration_to_the_new_key() {
     env.admin = next;
     env.register_leg("NEW", START + HOUR).unwrap();
 }
+
+#[test]
+fn a_trader_cannot_route_the_integrator_cut_to_themselves() {
+    let (mut env, c) = open_cluster(5_000 * USDC);
+    let (t, ta) = env.user(1_000 * USDC);
+    let own = env.token_account(&t.pubkey(), 0);
+    let r = env.trade(&c, &t, &ta, OutcomeSet::from_states(&[3]), Side::Buy, false, 100 * USDC, u64::MAX, Some(own));
+    expect_err(r, "SelfReferral");
+}

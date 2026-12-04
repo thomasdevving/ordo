@@ -3,7 +3,7 @@ import { useWalletAccountTransactionSendingSigner } from "@solana/react";
 import type { UiWalletAccount } from "@wallet-standard/react";
 import { IconChevronUp, IconExternalLink, IconTicket, IconTrash, IconX } from "@tabler/icons-react";
 import { associatedTokenAddress, type OutcomeSet, type Position, type Quote } from "@predictorial/sdk";
-import type { Address } from "@solana/kit";
+import { isAddress, type Address } from "@solana/kit";
 import { useComboQuote } from "../components/ComboSlip";
 import { explorerTx, planBuy, planEdit, planRoll } from "../chain/onchain";
 import { CHAIN, explainSimulation, useDevnetAccount, useTx, useUsdcBalance } from "../chain/useTx";
@@ -290,10 +290,15 @@ function CopiedNote({ from }: { from: string }) {
 
 /** The referrer's USDC account, when it exists and isn't the bettor's own. */
 async function referralAccount(referrer: string | null, bettor: string, mint: Address): Promise<Address | undefined> {
-  if (!referrer || referrer === bettor) return undefined;
-  const ata = await associatedTokenAddress(referrer as Address, mint);
-  const info = await rpc.getAccountInfo(ata, { encoding: "base64", commitment: "confirmed" }).send().catch(() => null);
-  return info?.value ? ata : undefined;
+  // The referrer comes from a shared link, so anything odd just means no referral.
+  if (!referrer || referrer === bettor || !isAddress(referrer)) return undefined;
+  try {
+    const ata = await associatedTokenAddress(referrer, mint);
+    const info = await rpc.getAccountInfo(ata, { encoding: "base64", commitment: "confirmed" }).send();
+    return info?.value ? ata : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function LivePlace(p: PlaceProps) {

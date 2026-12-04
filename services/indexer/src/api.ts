@@ -1,5 +1,5 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import type { Address } from "@solana/kit";
+import { isAddress, type Address } from "@solana/kit";
 import {
   fetchAllClusters,
   fetchAllLiveMarkets,
@@ -15,6 +15,7 @@ import {
   type LiveMarket,
   type Rpc,
 } from "@predictorial/sdk";
+import { clientIp, log, RateLimiter } from "@predictorial/service-common";
 import { liveView, marketsSource } from "./markets";
 import { bettorRecord, Social, SocialError } from "./social";
 import type { PositionBook, Store } from "./store";
@@ -64,6 +65,7 @@ export function markPosition(c: Cluster, p: PositionBook, now: number, live: Liv
 
 /** Requests a client may POST per minute. */
 const POSTS_PER_MINUTE = 20;
+const GETS_PER_MINUTE = Number(process.env.GETS_PER_MINUTE ?? 600);
 
 async function readJson(req: IncomingMessage, limit = 4096): Promise<Record<string, unknown>> {
   let size = 0;
@@ -93,16 +95,37 @@ const int = (v: unknown, what: string) => {
 
 export function serve(port: number, rpc: Rpc, store: Store, social: Social = new Social()) {
   const cache = new Map<string, { at: number; c: Cluster; live: LiveMarket | null }>();
+  // Addresses that aren't pools, so asking again doesn't cost an RPC call.
+  const missing = new Map<string, number>();
   async function load(a: string): Promise<{ c: Cluster; live: LiveMarket | null } | null> {
+    if (!isAddress(a)) return null;
     const hit = cache.get(a);
     if (hit && Date.now() - hit.at < 2_000) return hit;
+    if (Date.now() - (missing.get(a) ?? 0) < 60_000) return null;
     const c = await fetchCluster(rpc, a as Address);
-    if (!c) return null;
+    if (!c) {
+      missing.set(a, Date.now());
+      if (missing.size > 5_000) missing.delete(missing.keys().next().value!);
+      return null;
+    }
     const live = c.live ? await fetchLiveMarket(rpc, a as Address) : null;
     const row = { at: Date.now(), c, live };
     cache.set(a, row);
     return row;
   }
+
+  // Answers that are costly to build are shared for a few seconds, and
+  // concurrent requests for the same path wait on one build.
+  const shared = new Map<string, { at: number; body: Promise<unknown> }>();
+  const memo = (key: string, ttlMs: number, build: () => Promise<unknown>) => {
+    const hit = shared.get(key);
+    if (hit && Date.now() - hit.at < ttlMs) return hit.body;
+    const body = build();
+    shared.set(key, { at: Date.now(), body });
+    body.catch(() => shared.delete(key));
+    if (shared.size > 1_000) shared.delete(shared.keys().next().value!);
+    return body;
+  };
 
   // The market list is served from the last one built and rebuilt in the
   // background, so no visitor waits on the RPC or Kalshi.
@@ -157,11 +180,12 @@ export function serve(port: number, rpc: Rpc, store: Store, social: Social = new
     [/^\/markets$/, markets],
     [
       /^\/clusters$/,
-      async (_m, now) => {
-        const [clusters, lives] = await Promise.all([fetchAllClusters(rpc), fetchAllLiveMarkets(rpc)]);
-        const liveOf = new Map(lives.map(({ live }) => [live.cluster as string, live]));
-        return clusters.map(({ address, cluster: c }) => ({ ...clusterView(address, c, now, liveOf.get(address) ?? null), stats: store.clusters.get(address) ?? null }));
-      },
+      async (_m, now) =>
+        memo("/clusters", 5_000, async () => {
+          const [clusters, lives] = await Promise.all([fetchAllClusters(rpc), fetchAllLiveMarkets(rpc)]);
+          const liveOf = new Map(lives.map(({ live }) => [live.cluster as string, live]));
+          return clusters.map(({ address, cluster: c }) => ({ ...clusterView(address, c, now, liveOf.get(address) ?? null), stats: store.clusters.get(address) ?? null }));
+        }),
     ],
     [
       /^\/clusters\/(\w+)$/,
@@ -186,7 +210,8 @@ export function serve(port: number, rpc: Rpc, store: Store, social: Social = new
     [/^\/names\/(\w+)$/, async (m) => ({ address: m[1], name: social.nameOf(m[1]) })],
     [
       /^\/leaderboard$/,
-      async (_m, now) => {
+      async (_m, now) =>
+        memo("/leaderboard", 10_000, async () => {
         const owners = [...new Set([...store.positions.values()].map((p) => p.owner))];
         const rows = await summaryOf(owners, now);
         // Ranked on settled results; a few lucky bets don't top the board.
@@ -194,16 +219,18 @@ export function serve(port: number, rpc: Rpc, store: Store, social: Social = new
           .filter((r) => r.totals.won + r.totals.lost >= 3)
           .sort((a, b) => (b.totals.roiBps ?? -1e9) - (a.totals.roiBps ?? -1e9) || Number(b.totals.settledPnl - a.totals.settledPnl))
           .slice(0, 100);
-      },
+        }),
     ],
     [
       /^\/groups\/([\w-]+)$/,
       async (m, now) => {
         const g = social.group(m[1]);
         if (!g) return null;
-        const rows = await summaryOf(g.members, now);
-        rows.sort((a, b) => Number(b.totals.pnl - a.totals.pnl));
-        return { ...g, members: rows };
+        return memo(`/groups/${g.id}:${g.members.length}`, 10_000, async () => {
+          const rows = await summaryOf(g.members, now);
+          rows.sort((a, b) => Number(b.totals.pnl - a.totals.pnl));
+          return { ...g, members: rows };
+        });
       },
     ],
     [/^\/clusters\/(\w+)\/trades$/, async (m) => store.trades.filter((t) => t.cluster === m[1]).slice(-500)],
@@ -223,6 +250,7 @@ export function serve(port: number, rpc: Rpc, store: Store, social: Social = new
     [
       /^\/lp\/(\w+)$/,
       async (m) => {
+        if (!isAddress(m[1])) return null;
         const rows = await fetchLpPositions(rpc, m[1] as Address);
         const out = [];
         for (const { address, lp } of rows) {
@@ -235,7 +263,8 @@ export function serve(port: number, rpc: Rpc, store: Store, social: Social = new
     ],
     [
       /^\/stats$/,
-      async (_m, now) => {
+      async (_m, now) =>
+        memo("/stats", 10_000, async () => {
         const marks = new Map<string, { c: Cluster; live: LiveMarket | null } | null>();
         for (const p of store.positions.values()) if (!marks.has(p.cluster)) marks.set(p.cluster, await load(p.cluster));
         const board = store.leaderboard((p) => {
@@ -243,7 +272,7 @@ export function serve(port: number, rpc: Rpc, store: Store, social: Social = new
           return r ? markPosition(r.c, p, now, r.live) : 0n;
         });
         return { totals: store.totals(), leaderboard: board.slice(0, 50) };
-      },
+        }),
     ],
   ];
 
@@ -253,14 +282,8 @@ export function serve(port: number, rpc: Rpc, store: Store, social: Social = new
     [/^\/groups\/([\w-]+)\/join$/, async (m, b) => social.joinGroup(str(b.address, "address"), m[1], int(b.at, "time"), str(b.signature, "signature"))],
     [/^\/groups\/([\w-]+)\/leave$/, async (m, b) => social.leaveGroup(str(b.address, "address"), m[1], int(b.at, "time"), str(b.signature, "signature"))],
   ];
-  const recent = new Map<string, number[]>();
-  const limited = (ip: string) => {
-    const t = Date.now();
-    const list = (recent.get(ip) ?? []).filter((x) => t - x < 60_000);
-    list.push(t);
-    recent.set(ip, list);
-    return list.length > POSTS_PER_MINUTE;
-  };
+  const postLimit = new RateLimiter(POSTS_PER_MINUTE);
+  const getLimit = new RateLimiter(GETS_PER_MINUTE);
 
   const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
     res.setHeader("access-control-allow-origin", "*");
@@ -275,9 +298,14 @@ export function serve(port: number, rpc: Rpc, store: Store, social: Social = new
       res.end();
       return;
     }
+    const ip = clientIp(req);
+    if (req.method !== "POST" && getLimit.hit(ip)) {
+      res.statusCode = 429;
+      res.end(json({ error: "Too many requests. Try again in a minute." }));
+      return;
+    }
     if (req.method === "POST") {
-      const ip = String(req.headers["x-forwarded-for"] ?? req.socket.remoteAddress ?? "").split(",")[0].trim();
-      if (limited(ip)) {
+      if (postLimit.hit(ip)) {
         res.statusCode = 429;
         res.end(json({ error: "Too many requests. Try again in a minute." }));
         return;
@@ -305,8 +333,9 @@ export function serve(port: number, rpc: Rpc, store: Store, social: Social = new
         res.statusCode = body === null ? 404 : 200;
         res.end(json(body ?? { error: "not found" }));
       } catch (e) {
+        log("indexer", "route failed", { path, error: String(e instanceof Error ? e.message : e).slice(0, 300) });
         res.statusCode = 500;
-        res.end(json({ error: String(e instanceof Error ? e.message : e) }));
+        res.end(json({ error: "Something went wrong. Try again." }));
       }
       return;
     }

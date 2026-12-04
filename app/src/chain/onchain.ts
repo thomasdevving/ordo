@@ -135,8 +135,10 @@ export async function planBuy(c: Ctx, set: OutcomeSet, stake: bigint, label: str
     cluster: c.clusterAddress,
     set,
     side: "buy",
-    byAmount: true,
-    quantity: stake,
+    // Buy the quoted shares, not the stake: then the limit caps what the
+    // shares cost, so a price move can't quietly hand back fewer of them.
+    byAmount: false,
+    quantity: quote.shares,
     limit,
     traderToken: await tokenAccount(c.signer.address, c.cluster.mint),
     treasury: c.config.treasury,
@@ -223,12 +225,12 @@ export async function planEdit(c: Ctx, position: Position, newSet: OutcomeSet, o
   if (sell.shares !== -position.shares) throw new Error("the pool can only take part of this bet back right now, so it can't be swapped in one go");
   const floor = (sell.total * BigInt(10_000 - slippageBps)) / 10_000n;
   const after = applyQuote(c.cluster, position.outcomeSet, sell);
-  const { stake, quote } = buyWithin(after, newSet, sell.total, c.now, c.live, c.config);
+  const { quote } = buyWithin(after, newSet, sell.total, c.now, c.live, c.config);
   if (!quote.ok) throw new Error(quote.reason ?? "the new picks can't be bet right now");
   const limit = (quote.total * BigInt(10_000 + slippageBps)) / 10_000n;
   const base = { trader: c.signer, cluster: c.clusterAddress, traderToken: await tokenAccount(c.signer.address, c.cluster.mint), treasury: c.config.treasury, mint: c.cluster.mint, live: c.cluster.live };
   const out = await ix.trade({ ...base, set: position.outcomeSet, side: "sell", byAmount: false, quantity: position.shares, limit: floor });
-  const into = await ix.trade({ ...base, set: newSet, side: "buy", byAmount: true, quantity: stake, limit });
+  const into = await ix.trade({ ...base, set: newSet, side: "buy", byAmount: false, quantity: quote.shares, limit });
   return {
     quote,
     instructions: [ix.setComputeUnitLimit(EDIT_CU), out, into],
@@ -258,7 +260,7 @@ export interface RollTarget {
 export async function planRoll(c: Ctx, position: Position, label: string, to: RollTarget, slippageBps = DEFAULT_SLIPPAGE_BPS): Promise<PlannedTx> {
   if (c.cluster.statusName !== "settled" || !position.outcomeSet.contains(c.cluster.realizedState)) throw new Error("only a winning bet can be rolled");
   const payout = position.shares;
-  const { stake, quote } = buyWithin(to.cluster, to.set, payout, c.now, to.live, c.config);
+  const { quote } = buyWithin(to.cluster, to.set, payout, c.now, to.live, c.config);
   if (!quote.ok) throw new Error(quote.reason ?? "that bet can't be placed right now");
   const limit = (quote.total * BigInt(10_000 + slippageBps)) / 10_000n;
   const claim = await ix.claim({ owner: c.signer, cluster: c.clusterAddress, set: position.outcomeSet, ownerToken: await tokenAccount(c.signer.address, c.cluster.mint), mint: c.cluster.mint });
@@ -267,8 +269,8 @@ export async function planRoll(c: Ctx, position: Position, label: string, to: Ro
     cluster: to.address,
     set: to.set,
     side: "buy",
-    byAmount: true,
-    quantity: stake,
+    byAmount: false,
+    quantity: quote.shares,
     limit,
     traderToken: await tokenAccount(c.signer.address, to.cluster.mint),
     treasury: c.config.treasury,
@@ -283,6 +285,7 @@ export async function planRoll(c: Ctx, position: Position, label: string, to: Ro
       `Roll ${money(quote.total)} into ${to.label}`,
       `New bet: ${qty(quote.shares)} shares, pays ${money(quote.shares)} if it lands`,
       ...(payout > quote.total ? [`${money(payout - quote.total)} stays in your wallet`] : []),
+      `If the price moves, you pay at most ${money(limit)} (${slippageBps / 100}% slippage)`,
     ],
   };
 }

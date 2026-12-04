@@ -123,3 +123,19 @@ describe("live combo blink", async () => {
     await expect(buildBuy({ link: llink, account: address(fixture.owner), cluster: lc, live: { ...live, suspended: true }, clusterAddress: address(liveFx.cluster), config, blockhash: { blockhash: "11111111111111111111111111111111" as Blockhash, lastValidBlockHeight: 1n }, now: K + 610 })).rejects.toThrow(/paused/);
   });
 });
+
+describe("share page safety", () => {
+  it("keeps a hostile ref out of the page", async () => {
+    const { parseActionUrl } = await import("@predictorial/sdk");
+    const link = parseActionUrl(`https://x.test/combo?cluster=${"1".repeat(32)}&set=${"0".repeat(63)}1&ref=%3C/script%3E%3Cscript%3Ealert(1)%3C/script%3E`);
+    expect(link.ref).toBeUndefined();
+    expect(() => parseActionUrl(`https://x.test/combo?cluster=%3Cx%3E&set=${"0".repeat(64)}`)).toThrow();
+  });
+
+  it("escapes anything that could close the script tag", async () => {
+    const { scriptString } = await import("../src/action");
+    const out = scriptString("https://a.test/#/c/x</script><script>alert(1)</script>\u2028");
+    expect(out).not.toMatch(/[<>\u2028]/);
+    expect(JSON.parse(out)).toBe("https://a.test/#/c/x</script><script>alert(1)</script>\u2028");
+  });
+});

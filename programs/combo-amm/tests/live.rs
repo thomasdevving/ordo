@@ -522,7 +522,7 @@ fn resolve_waits_for_the_window_and_settles_in_play_bets() {
     env.auto_live = false;
     let mut accounts = {
         use anchor_lang::ToAccountMetas;
-        combo_amm::accounts::ResolveCluster { event_authority: event_authority(), program: combo_amm::ID, config: env.config, cluster: c.key }.to_account_metas(None)
+        combo_amm::accounts::ResolveCluster { event_authority: event_authority(), program: combo_amm::ID, config: env.config, cluster: c.key, book: common::hedge_book(&c.key) }.to_account_metas(None)
     };
     for &l in &c.legs {
         accounts.push(AccountMeta::new_readonly(env.legs[l].leg, false));
@@ -558,9 +558,10 @@ fn live_cluster_still_voids_after_the_grace_period() {
     let (t, ta) = env.user(1_000 * USDC);
     env.buy(&c, &t, &ta, both(), 20 * USDC).unwrap();
     env.warp(KICKOFF + 3 * HOUR);
-    expect_err(env.void(&c), "TooEarly");
+    expect_err(env.resolve(&c), "NotResolved");
     env.warp(KICKOFF + RESOLVE_GRACE_SECONDS);
-    env.void(&c).unwrap();
+    expect_err(env.void(&c), "WrongStatus");
+    env.resolve(&c).unwrap();
     assert_eq!(env.cluster(&c.key).status, status::VOIDED);
 }
 

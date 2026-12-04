@@ -22,6 +22,9 @@ pub struct PriceUpdate {
     pub conf: u64,
     pub expo: i32,
     pub publish_time: i64,
+    /// Publish time of the feed's previous update; with publish_time it pins
+    /// the one update that spans a given moment.
+    pub prev_publish_time: i64,
 }
 
 pub fn read_price_update(info: &AccountInfo) -> Option<PriceUpdate> {
@@ -54,7 +57,8 @@ pub fn parse(d: &[u8]) -> Option<PriceUpdate> {
     let conf = u64::from_le_bytes(bytes(o + 8, 8)?.try_into().ok()?);
     let expo = i32::from_le_bytes(bytes(o + 16, 4)?.try_into().ok()?);
     let publish_time = i64::from_le_bytes(bytes(o + 20, 8)?.try_into().ok()?);
-    Some(PriceUpdate { fully_verified, feed_id, price, conf, expo, publish_time })
+    let prev_publish_time = i64::from_le_bytes(bytes(o + 28, 8)?.try_into().ok()?);
+    Some(PriceUpdate { fully_verified, feed_id, price, conf, expo, publish_time, prev_publish_time })
 }
 
 /// Bring `value * 10^from` to exponent `to` (to <= from), in i128.
@@ -63,17 +67,17 @@ fn rescale(value: i64, from: i32, to: i32) -> Option<i128> {
     (value as i128).checked_mul(10i128.checked_pow(shift)?)
 }
 
-/// Whether the price meets the strike, compared at the finer of the two exponents.
-pub fn strike_holds(price: i64, price_expo: i32, strike_type: u8, floor: i64, cap: i64, strike_expo: i32) -> bool {
+/// Whether the price meets the strike, compared at the finer of the two
+/// exponents. None when the numbers can't be compared (overflow, bad type):
+/// the leg then doesn't settle rather than settling NO by accident.
+pub fn strike_holds(price: i64, price_expo: i32, strike_type: u8, floor: i64, cap: i64, strike_expo: i32) -> Option<bool> {
     let e = price_expo.min(strike_expo);
-    let (Some(p), Some(f), Some(c)) = (rescale(price, price_expo, e), rescale(floor, strike_expo, e), rescale(cap, strike_expo, e)) else {
-        return false;
-    };
+    let (p, f, c) = (rescale(price, price_expo, e)?, rescale(floor, strike_expo, e)?, rescale(cap, strike_expo, e)?);
     match strike_type {
-        crate::strike::GREATER => p > f,
-        crate::strike::BETWEEN => p >= f && p <= c,
-        crate::strike::LESS => p < c,
-        _ => false,
+        crate::strike::GREATER => Some(p > f),
+        crate::strike::BETWEEN => Some(p >= f && p <= c),
+        crate::strike::LESS => Some(p < c),
+        _ => None,
     }
 }
 
@@ -82,6 +86,10 @@ mod tests {
     use super::*;
 
     pub fn update(full: bool, feed: [u8; 32], price: i64, conf: u64, expo: i32, publish_time: i64) -> Vec<u8> {
+        update_after(full, feed, price, conf, expo, publish_time, publish_time - 1)
+    }
+
+    pub fn update_after(full: bool, feed: [u8; 32], price: i64, conf: u64, expo: i32, publish_time: i64, prev: i64) -> Vec<u8> {
         let mut d = PRICE_UPDATE_DISC.to_vec();
         d.extend_from_slice(&[7u8; 32]);
         if full {
@@ -94,7 +102,8 @@ mod tests {
         d.extend_from_slice(&conf.to_le_bytes());
         d.extend_from_slice(&expo.to_le_bytes());
         d.extend_from_slice(&publish_time.to_le_bytes());
-        d.extend_from_slice(&[0u8; 8 * 4]);
+        d.extend_from_slice(&prev.to_le_bytes());
+        d.extend_from_slice(&[0u8; 8 * 3]);
         d
     }
 
@@ -104,6 +113,7 @@ mod tests {
         let p = parse(&update(true, feed, 6_689_447_500, 3_000_000, -8, 1_700_000_000)).unwrap();
         assert!(p.fully_verified);
         assert_eq!((p.feed_id, p.price, p.conf, p.expo, p.publish_time), (feed, 6_689_447_500, 3_000_000, -8, 1_700_000_000));
+        assert_eq!(p.prev_publish_time, 1_699_999_999);
         let q = parse(&update(false, feed, 1, 1, -8, 5)).unwrap();
         assert!(!q.fully_verified);
         assert_eq!(q.price, 1);
@@ -116,13 +126,16 @@ mod tests {
     #[test]
     fn strikes_compare_across_exponents() {
         // SOL above $99.99 (strike at expo -2) against a price at expo -8.
-        assert!(strike_holds(10_000_000_000, -8, crate::strike::GREATER, 9_999, 0, -2));
-        assert!(!strike_holds(9_999_000_000, -8, crate::strike::GREATER, 9_999, 0, -2));
+        assert_eq!(Some(true), strike_holds(10_000_000_000, -8, crate::strike::GREATER, 9_999, 0, -2));
+        assert_eq!(Some(false), strike_holds(9_999_000_000, -8, crate::strike::GREATER, 9_999, 0, -2));
         // BTC between $60,000.00 and $64,999.99, inclusive.
-        assert!(strike_holds(6_000_000_000_000, -8, crate::strike::BETWEEN, 6_000_000, 6_499_999, -2));
-        assert!(strike_holds(6_499_999_000_000, -8, crate::strike::BETWEEN, 6_000_000, 6_499_999, -2));
-        assert!(!strike_holds(6_500_000_000_000, -8, crate::strike::BETWEEN, 6_000_000, 6_499_999, -2));
-        assert!(strike_holds(1, 0, crate::strike::LESS, 0, 2, 0));
-        assert!(!strike_holds(2, 0, crate::strike::LESS, 0, 2, 0));
+        assert_eq!(Some(true), strike_holds(6_000_000_000_000, -8, crate::strike::BETWEEN, 6_000_000, 6_499_999, -2));
+        assert_eq!(Some(true), strike_holds(6_499_999_000_000, -8, crate::strike::BETWEEN, 6_000_000, 6_499_999, -2));
+        assert_eq!(Some(false), strike_holds(6_500_000_000_000, -8, crate::strike::BETWEEN, 6_000_000, 6_499_999, -2));
+        assert_eq!(Some(true), strike_holds(1, 0, crate::strike::LESS, 0, 2, 0));
+        assert_eq!(Some(false), strike_holds(2, 0, crate::strike::LESS, 0, 2, 0));
+        // A strike too big to rescale is refused, not read as NO.
+        assert_eq!(None, strike_holds(1, -30, crate::strike::LESS, 0, i64::MAX, 0));
+        assert_eq!(None, strike_holds(1, 0, 9, 0, 0, 0));
     }
 }

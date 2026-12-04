@@ -56,3 +56,31 @@ devnet names the mirror as its ledger program, so `register_leg` and
 replay writes the real ledgers back with their settlement bytes cleared,
 trades on a timeline relative to the fork's clock, then restores the exact
 mainnet bytes before `resolve_cluster` reads them.
+
+## Hedging nets the liability vector
+
+A hedge could have been a separate asset the vault tracks next to its book.
+Instead, `hedge` folds the tokens into `liability`: buying `t` YES tokens on
+leg `i` lowers `liability[ω]` by `t` on every state where leg `i` is YES, and
+lowers `cash` by what they cost. Every existing check (exposure cap,
+solvency, settlement reserve, LP payout) then sees the hedged book without
+change, and the program can refuse any hedge that doesn't strictly lower the
+worst case. The `HedgeBook` only records what to redeem. Until a hedged leg
+settles, the vault holds tokens instead of cash for that part of its
+liability; `redeem_hedge` brings the cash back before claims are paid.
+
+Three rules keep that honest. A hedge may cost at most the pool's own price
+for that side plus 5¢, so a bad exchange quote can't drain the vault. A pool
+only settles once every hedge is redeemed, and redeeming waits until trading
+has stopped, so LPs can't withdraw ahead of hedge income. After a void, the
+same applies to refunds, with a 30-day fallback so a stuck hedge can't lock
+the vault.
+
+## Devnet outcome exchange
+
+DFlow's tokenized Kalshi markets live on mainnet, so devnet hedges go through
+a small exchange in the ledger-mirror program. The relayer quotes Kalshi's
+YES mid, buyers pay it plus a 1.5¢ spread, and the reserve is topped up by the
+operator so it always holds at least as much USDC as either side has sold.
+It is deliberately simple (no order book, one price per market) and exists
+only so the hedge path runs end to end on devnet.

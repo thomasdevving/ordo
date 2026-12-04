@@ -11,6 +11,8 @@
 | Every instruction on devnet | [docs/devnet-receipts.md](docs/devnet-receipts.md) |
 | Beta stats, live | https://indexer-production-f71773af.up.railway.app/stats |
 | Pitch | [docs/pitch.md](docs/pitch.md) |
+| Scope and status | [docs/status.md](docs/status.md) |
+| Security review and trust model | [docs/security.md](docs/security.md) |
 
 ## The problem
 
@@ -24,9 +26,14 @@ difference.
 
 Prediction markets have noticed. Kalshi's Combos did over $100 million in
 their first week of full launch in December 2025
-([Covers](https://www.covers.com/industry/kalshi-combo-event-contracts-raises-prediction-market-stakes-december-16-2025)).
-Onchain there is nothing like it: no pool you can bet a same-game combo
-against, see the price logic of, or provide liquidity to.
+([Covers](https://www.covers.com/industry/kalshi-combo-event-contracts-raises-prediction-market-stakes-december-16-2025)),
+and Polymarket (and Jupiter, through Polymarket) offer combos too. All three
+price each combo by asking market makers for a quote, which thins out on long
+combos, props and in play. Onchain, Overtime offers same-game parlays from a
+pool, priced from oracle odds and funded only by its own treasury since
+OIP-265. What doesn't exist yet is a pool that prices every combination of a
+game from one published table, checks on-chain that it can pay every outcome,
+and lets anyone be the house.
 
 ## What Ordo does
 
@@ -39,10 +46,20 @@ table to Kalshi's live prices every few seconds and pauses betting while a
 price jumps. Pools open themselves from Kalshi's schedule and settle from
 Kalshi results, read onchain.
 
+Since the first release it also lists star-player props (points, touchdowns,
+goals) priced together with the game, lets you edit a bet's picks or roll a
+win into the next game in one transaction, and hedges a vault on one-pick
+markets when bets pile onto one outcome. Bettors get public profiles, a
+leaderboard, groups, and copy bets that pay the original bettor a referral
+share.
+
+Numbers from the reference model and tests (the back-test and pricing
+comparisons use synthetic matches, see [Results](#results)):
+
 - Joint pricing beats multiplying leg prices: Brier 0.1353 vs 0.1402, calibration error 0.004 vs 0.027.
 - One vault needs 4.8x less capital than backing every bet on its own.
 - 0 solvency breaks in 25,000 onchain fuzz steps and 360,000 model actions.
-- LPs made +1.0% of their deposit per match in the back-test.
+- LPs made +1.0% of their deposit per match in the synthetic back-test; there is no live LP track record yet.
 
 ## How it gets used
 
@@ -54,8 +71,9 @@ Kalshi results, read onchain.
    NFL, NHL, Premier League and Champions League game on Kalshi, and the keeper
    keeps it priced. Nobody has to create markets or quote combos by hand.
 3. **LPs earn the spread with a bounded risk.** The vault's worst case is
-   capped on every trade, and prices follow Kalshi, so LPs aren't the ones
-   getting picked off.
+   capped on every trade, prices follow Kalshi, and the keeper hedges an
+   outcome that piles up. Whether that is enough against sharp bettors is
+   not proven: today the operator is the only LP.
 4. **To mainnet:** settle game pools straight from DFlow's mainnet ledgers (the
    NFL title race already does), an audit, real USDC, and launch where
    event-contract combos are allowed.
@@ -88,6 +106,13 @@ on this repo.
   past kickoff until the live window ends. Every in-play trade needs a price
   the keeper stamped in the last 20 seconds and betting not paused, and pays
   an extra live fee.
+- Hedging: when the largest payout reaches 60% of vault cash, the keeper buys
+  one-pick YES/NO tokens for the exposed outcome (`hedge`). The tokens lower
+  the liability on the outcomes they cover and cash by their cost, so every
+  existing check sees the hedged book; the program refuses a hedge that
+  doesn't lower the vault's worst case. Anyone can `redeem_hedge` once the
+  pick settles. On devnet the tokens come from a stand-in exchange in the
+  ledger-mirror program, quoted at Kalshi's price plus 1.5¢.
 - At kickoff, or at the end of the live window, the cluster closes. Anyone can then call `resolve_cluster`,
   which reads each leg's DFlow ledger (result byte `Y`/`N` at offset 561,
   settled flag at 563) and settles on the realized state, or voids and refunds
@@ -99,12 +124,15 @@ beyond the spec.
 
 ## Built on Solana
 
-Every layer talks to Solana through its own libraries; nothing goes through a centralized backend.
+Money and results live on-chain. Pricing inputs, listing, keeping, mirroring
+and indexing are operator services that talk to Solana through its own
+libraries; see [docs/security.md](docs/security.md) for what each one is
+trusted with.
 
 | Layer | Solana libraries | What they do here |
 | --- | --- | --- |
 | Program (`programs/combo-amm`) | `anchor-lang` 1.2, `anchor-spl` (Token and Token-2022 via `token_interface`), `solana-sha256-hasher` | Accounts, PDAs, zero-copy cluster state, `transfer_checked` CPIs, events |
-| Ledger mirror (`programs/ledger-mirror`) | `anchor-lang` | Byte-for-byte copies of DFlow ledgers for the devnet beta |
+| Ledger mirror (`programs/ledger-mirror`) | `anchor-lang`, `anchor-spl` | Byte-for-byte copies of DFlow ledgers for the devnet beta, result proposals and Pyth settlement, and the devnet stand-in outcome exchange used for hedging |
 | Settlement | DFlow ledger accounts (`pReDicTmksnPfkfiz33ndSdbe2dY43KYPg4U2dbvHvb`) | Reads Kalshi results onchain: owner, size and tag checks, then the result byte |
 | Program tests | `litesvm`, `solana-message`, `solana-transaction`, `solana-keypair`, `spl-token-interface`, `proptest` | In-process lifecycle, guard, compute-unit and solvency-fuzz tests |
 | SDK (`sdk`) | `@solana/kit` 5.5 | Addresses, codecs, PDAs, RPC reads and `getProgramAccounts` filters, instruction builders from the Anchor IDL |
@@ -117,16 +145,17 @@ Every layer talks to Solana through its own libraries; nothing goes through a ce
 | Path | What |
 |---|---|
 | `crates/amm-math` | Fixed-point (Q62) exp/ln, outcome sets, LMSR quotes, fee schedule. No Solana deps. |
-| `programs/combo-amm` | The Anchor program: 12 instructions, LiteSVM tests, compute benchmark, solvency fuzz. |
-| `programs/ledger-mirror` | Devnet program the relayer writes mirrored DFlow ledgers into, for the beta. |
+| `programs/combo-amm` | The Anchor program: 16 instructions (including `set_live`, `hedge`, `redeem_hedge`), LiteSVM tests, compute benchmark, solvency fuzz. |
+| `programs/ledger-mirror` | Devnet program: mirrored DFlow ledgers, result proposals and challenges, Pyth settlement, and the stand-in outcome exchange (15 instructions). |
 | `sdk` | TypeScript client: account decoding, exact quote mirror, instruction builders, prior builder, Blink links. |
 | `services/prior-builder` | Kalshi prices → joint prior → `create_cluster`. |
-| `services/keeper` | Closes at kickoff, resolves or voids, walks the base toward fresh prices within the update bound. |
-| `services/indexer` | Follows program transactions; HTTP API for clusters, trades, positions, LP P&L and beta stats. |
+| `services/lister` | Lists Kalshi games, props and DFlow futures as pools, proposes game results, and runs the test-USDC faucet. |
+| `services/keeper` | Closes at kickoff, resolves or voids, walks the base toward fresh prices, runs in-play pricing, and places and redeems hedges. |
+| `services/indexer` | Follows program transactions; HTTP API for markets, trades, positions, LP P&L, hedges, beta stats, and signed profiles, usernames and groups. |
 | `services/relayer` | Copies mainnet DFlow ledgers onto the devnet mirror. |
 | `services/blinks` | Solana Actions server: every shared combo is a Blink that buys it, with a share page and a PNG preview card for X and chat apps. |
-| `app` | Sportsbook: market board, combo bet slip, one-step start (connect, get test USDC, starter combo), share a slip as a Blink, my bets with cash-out and claims, practice mode. |
-| `scripts` | Surfpool settlement replay (Wolves 2–2 Arsenal) and devnet beta setup. |
+| `app` | Sportsbook: market board, game pages with props, combo bet slip, one-step start (connect, get test USDC, starter combo), share a slip as a Blink, my bets with cash-out, edit, roll and claims, profiles, leaderboard, groups, practice mode. |
+| `scripts` | Surfpool settlement replay (Wolves 2–2 Arsenal), devnet beta setup, and devnet end-to-end checks (lifecycle, edit and roll, hedging). |
 | `reference` | Python reference model, back-tests and benchmarks; bit-exact mirror of the onchain math. |
 
 ## Running it
@@ -227,14 +256,16 @@ devnet. Each service's flags are documented at the top of its `src/main.ts`.
 ### Who can settle a market
 
 The relayer copies ledger bytes, but `write_mirror` refuses to touch the result
-or the settled flag, and refuses any write once a mirror has settled.
+or the settled flag, never changes the layout fields once written, and refuses
+any write once a mirror has settled. Only the upgrade authority can replace the
+relayer.
 
 | Leg | How the result lands | Who can stop a wrong one |
 |---|---|---|
 | Games and futures | `propose_result` (relayer) opens a 30-minute window; `finalize_result` (anyone) writes it afterwards | The program's upgrade authority, with `challenge_result` inside the window |
-| Crypto (SOL, BTC) | `settle_from_pyth` (anyone) with a Pyth `PriceUpdateV2` account | Nobody needs to: the program checks the receiver owner, full Wormhole verification, the feed id, a publish time within 15 minutes after settle time and a confidence under 1%, then compares against the strike read from Kalshi (`scripts/src/register-oracles.ts`) |
+| Crypto (SOL, BTC) | `settle_from_pyth` (anyone) with a Pyth `PriceUpdateV2` account | Nobody needs to: the program checks the receiver owner, full Wormhole verification, the feed id, that it is the first update after settle time (its previous publish time is before it, its own within 15 minutes after) and a confidence under 1%, then compares against the strike read from Kalshi (`scripts/src/register-oracles.ts`) |
 
-A crypto leg with an oracle spec can't take a proposal at all. Combo-amm events
+A leg settles one way only: a crypto leg with an oracle spec can't take a proposal, and a leg with a pending proposal can't get an oracle. If nobody posts the Pyth update in time, the leg stays pending and its pool voids at the deadline, refunding everyone; the relayer doesn't post Hermes updates yet. Combo-amm events
 go out through `emit_cpi`, so a long log can't truncate them; the indexer reads
 them from the inner instructions.
 

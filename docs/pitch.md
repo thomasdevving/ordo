@@ -9,26 +9,31 @@ sportsbooks, and the LPs who want to be the house.
 **Problem.** Combo prices are a black box. In the six US states that report
 it, parlays held 18.6% of what was bet on them in 2025, against about 10% for
 sports betting overall. Prediction markets have started offering combos
-(Kalshi's did $100M+ in its first full week), but onchain there is no pool to
-bet a same-game combo against.
+(Kalshi's did $100M+ in its first full week), but Kalshi, Polymarket and
+Jupiter all price each combo by asking market makers, which thins out on long
+combos, props and in play. Onchain, Overtime has same-game parlays, but only
+its own treasury can back them, and no pool publishes the joint price of every
+outcome.
 
 **Solution.** One pool per game prices every combination of its outcomes from
 one probability table anchored to Kalshi. Related picks cost what they are
 worth, one vault backs every combo, and the keeper keeps the price live after
-kickoff. Pools open from Kalshi's schedule and settle from Kalshi results.
+kickoff and hedges an outcome when bets pile onto it. Pools open from Kalshi's
+schedule and settle from Kalshi results.
 
 **Proof it works.**
-- Live on devnet with real games, every instruction receipted ([devnet-receipts.md](devnet-receipts.md)).
+- Live on devnet with real games and test USDC; every instruction that can run today has a devnet receipt ([devnet-receipts.md](devnet-receipts.md)).
 - In-play cycle tested end to end on devnet: reprice, pause, stale price, cash-out, settlement, payout.
 - Joint pricing is better calibrated than multiplying legs (0.004 vs 0.027 calibration error).
 - One vault needs 4.8x less capital than backing every bet separately; 0 solvency breaks in 25,000 onchain fuzz steps.
+- Calibration and LP return come from synthetic matches, not live bettors. The operator is the only LP so far, game results are proposed by the operator's key, and there is no external audit ([status.md](status.md), [security.md](security.md)).
 
 **Distribution.** Every slip shares as a Solana Blink, so the bet travels with
 the post. A widget puts a game's combos on any sports site.
 
 **Next.** Testers on the devnet beta now; then DFlow mainnet ledgers for game
-settlement, an audit, and a mainnet launch where event-contract combos are
-allowed.
+settlement and hedging, outside LPs, an audit, and a licensed partner for a
+real-money launch where event-contract combos are allowed.
 
 **Demo, 3 minutes.**
 1. A fan's combo: open tonight's game, pick "favourite wins" and "over", and

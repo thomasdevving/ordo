@@ -92,13 +92,14 @@ describe("planning transactions", () => {
     // The trader signs and pays from its own account.
     expect(trade.accounts?.[0]).toMatchObject({ address: signer.address, role: AccountRole.WRITABLE_SIGNER });
     expect(trade.accounts?.[3]?.address).toBe(await positionAddress(sim.address, signer.address, set));
-    // Data tail: side (0 = buy), by-amount flag, quantity, limit.
+    // Data tail: side (0 = buy), by-amount flag, quantity, limit. It buys the
+    // quoted shares, so the limit caps what they cost.
     const data = trade.data!;
     const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
     const tail = data.length - 18;
     expect(data[tail]).toBe(0);
-    expect(data[tail + 1]).toBe(1);
-    expect(view.getBigUint64(tail + 2, true)).toBe(10_000_000n);
+    expect(data[tail + 1]).toBe(0);
+    expect(view.getBigUint64(tail + 2, true)).toBe(plan.quote!.shares);
     expect(view.getBigUint64(tail + 10, true)).toBe((plan.quote!.total * 10_100n) / 10_000n);
   });
 
@@ -171,13 +172,14 @@ describe("editing and rolling bets", () => {
     const sold = quoteTrade(c.cluster, { set: old, side: "sell", quantity: position.shares, byAmount: false, held: position.shares, now: c.now, live: null });
     expect(s).toMatchObject({ side: 1, byAmount: 0, quantity: position.shares, limit: (sold.total * 9_900n) / 10_000n });
     expect(b.side).toBe(0);
-    expect(b.byAmount).toBe(1);
+    // Buys the quoted shares, so the limit caps their price.
+    expect(b).toMatchObject({ byAmount: 0, quantity: plan.quote!.shares });
     // The new bet spends what the cash-out fetched, never more.
     expect(plan.quote!.total).toBeLessThanOrEqual(sold.total);
     expect(Number(plan.quote!.total)).toBeGreaterThan(Number(sold.total) * 0.97);
     expect(b.limit).toBe((plan.quote!.total * 10_100n) / 10_000n);
     // The buy is quoted on the pool as the sale leaves it.
-    const naive = quoteTrade(c.cluster, { set: next, side: "buy", quantity: b.quantity, byAmount: true, now: c.now, live: null });
+    const naive = quoteTrade(c.cluster, { set: next, side: "buy", quantity: b.quantity, byAmount: false, now: c.now, live: null });
     expect(plan.quote!.priceBefore).not.toBe(naive.priceBefore);
   });
 

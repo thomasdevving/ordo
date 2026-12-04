@@ -1,8 +1,9 @@
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { address, type Address } from "@solana/kit";
+import { randomBytes } from "node:crypto";
+import { createServer, type ServerResponse } from "node:http";
+import { address, isAddress, type Address } from "@solana/kit";
 import { comboCardUrl, fetchCluster, fetchLiveMarket, markSvg, tradingEnd, fetchConfig, fetchLegByAddress, fetchRaw, fixTeams, parseActionUrl, type Cluster, type ComboLink } from "@predictorial/sdk";
-import { arg, connect, log } from "@predictorial/service-common";
-import { appComboUrl, buildBuy, closesAt, comboPrice, describeAction, pickLabels, usdcAccount, type MarketInfo } from "./action";
+import { arg, clientIp, connect, log, RateLimiter, readBody } from "@predictorial/service-common";
+import { appComboUrl, buildBuy, closesAt, comboPrice, describeAction, pickLabels, scriptString, usdcAccount, type MarketInfo } from "./action";
 import { comboCard, comboCardWide, escapeXml, type CardInput } from "./card";
 import { svgToPng } from "./png";
 
@@ -70,11 +71,8 @@ function send(res: ServerResponse, status: number, body: unknown, type = "applic
   res.end(typeof body === "string" || body instanceof Uint8Array ? body : JSON.stringify(body));
 }
 
-async function readBody(req: IncomingMessage): Promise<string> {
-  let s = "";
-  for await (const chunk of req) s += chunk;
-  return s;
-}
+// Every request costs RPC calls (and PNGs cost CPU), so each IP gets a budget.
+const limiter = new RateLimiter(Number(process.env.BLINKS_PER_MINUTE ?? 60));
 
 // Rendering a PNG takes tens of milliseconds; keep recent ones while their price holds.
 const pngs = new Map<string, { at: number; png: Buffer }>();
@@ -88,7 +86,7 @@ function rendered(key: string, make: () => Buffer): Buffer {
 }
 
 /** What a shared link opens: link-preview tags for X and chat apps, then the app. */
-function sharePage(link: ComboLink, c: CardInput): string {
+function sharePage(link: ComboLink, c: CardInput, nonce: string): string {
   const to = appComboUrl(app, link);
   const title = escapeXml(c.picks.join(" + "));
   const desc = escapeXml(`${c.game} · ${c.odds ? c.odds.toFixed(2) + "×" : ""} on Ordo. Same-game combos priced as one bet, on Solana devnet with test USDC.`);
@@ -116,7 +114,7 @@ function sharePage(link: ComboLink, c: CardInput): string {
 </head>
 <body>
 <p>Opening the combo in Ordo… <a href="${escapeXml(to)}">Continue</a></p>
-<script>location.replace(${JSON.stringify(to)})</script>
+<script nonce="${nonce}">location.replace(${scriptString(to)})</script>
 </body>
 </html>`;
 }
@@ -125,6 +123,7 @@ createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", base);
   try {
     if (req.method === "OPTIONS") return send(res, 204, "");
+    if (limiter.hit(clientIp(req))) return send(res, 429, { message: "Too many requests. Try again in a minute." });
     if (url.pathname === "/actions.json") return send(res, 200, { rules: [{ pathPattern: "/combo**", apiPath: "/api/actions/combo**" }] });
     if (url.pathname === "/icon.svg") return send(res, 200, ICON, "image/svg+xml");
     const image = /^\/api\/actions\/combo\/(card\.svg|card\.png|og\.png)$/.exec(url.pathname)?.[1];
@@ -148,11 +147,16 @@ createServer(async (req, res) => {
       const png = rendered(`${image}:${link.cluster}:${link.set.toHex()}:${odds?.toFixed(2)}`, () => svgToPng(image === "og.png" ? comboCardWide(card) : comboCard(card), image === "og.png" ? 1200 : 800));
       return send(res, 200, png, "image/png", cache);
     }
-    if (page) return send(res, 200, sharePage(link, card), "text/html; charset=utf-8", { "cache-control": "public, max-age=60" });
+    if (page) {
+      // Only this response's own redirect script may run; nothing can frame the page.
+      const nonce = randomBytes(16).toString("base64");
+      const csp = `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src https: data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
+      return send(res, 200, sharePage(link, card, nonce), "text/html; charset=utf-8", { "cache-control": "no-store", "content-security-policy": csp });
+    }
     if (req.method === "GET") return send(res, 200, describeAction(base, link, cluster, about, now, app, live));
     if (req.method === "POST") {
-      const { account } = JSON.parse((await readBody(req)) || "{}") as { account?: string };
-      if (!account) return send(res, 400, { message: "missing account" });
+      const { account } = JSON.parse((await readBody(req, 2048)) || "{}") as { account?: string };
+      if (!account || !isAddress(account)) return send(res, 400, { message: "missing or invalid account" });
       const config = await fetchConfig(conn.rpc);
       if (!config) return send(res, 500, { message: "program not initialised" });
       let integratorToken: Address | undefined;

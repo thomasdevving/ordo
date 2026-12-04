@@ -47,6 +47,17 @@ describe("usernames", () => {
     await expect(s.setName(a.address, "Two", T0, sig)).rejects.toThrow(/doesn't match/);
     expect(s.nameOf(a.address)).toBeNull();
   });
+
+  it("takes each signed message once", async () => {
+    const s = new Social(undefined, () => T0);
+    const a = await wallet();
+    const first = await a.sign(signedText.name(a.address, "First", T0));
+    await s.setName(a.address, "First", T0, first);
+    await s.setName(a.address, "Second", T0, await a.sign(signedText.name(a.address, "Second", T0)));
+    // Replaying the first message can't roll the rename back.
+    await expect(s.setName(a.address, "First", T0, first)).rejects.toThrow(/already used/);
+    expect(s.nameOf(a.address)).toBe("Second");
+  });
 });
 
 describe("groups", () => {
@@ -57,8 +68,11 @@ describe("groups", () => {
     const b = await wallet();
     const g = await s.createGroup(a.address, "Sunday crew", T0, await a.sign(signedText.createGroup(a.address, "Sunday crew", T0)));
     expect(g.members).toEqual([a.address]);
-    await s.joinGroup(b.address, g.id, T0, await b.sign(signedText.joinGroup(b.address, g.id, T0)));
-    await s.joinGroup(b.address, g.id, T0, await b.sign(signedText.joinGroup(b.address, g.id, T0)));
+    const signedJoin = await b.sign(signedText.joinGroup(b.address, g.id, T0));
+    await s.joinGroup(b.address, g.id, T0, signedJoin);
+    // Joining twice is harmless; the same signed request can't be sent twice.
+    await s.joinGroup(b.address, g.id, T0 + 1, await b.sign(signedText.joinGroup(b.address, g.id, T0 + 1)));
+    await expect(s.joinGroup(b.address, g.id, T0, signedJoin)).rejects.toThrow(/already used/);
     expect(s.group(g.id)!.members).toEqual([a.address, b.address]);
     // A join signed for another group doesn't work here.
     await expect(s.joinGroup(b.address, g.id, T0, await b.sign(signedText.joinGroup(b.address, "other", T0)))).rejects.toThrow(/doesn't match/);

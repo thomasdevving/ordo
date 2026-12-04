@@ -14,11 +14,11 @@ describe("keeper hedging", () => {
   it("waits until the largest liability reaches the trigger", () => {
     expect(exposed(lopsided)).toBe(true);
     expect(exposed(cluster([50n * USDC, 120n * USDC, 100n * USDC, 500n * USDC], 1_000n * USDC))).toBe(false);
-    expect(planVaultHedge(cluster([50n * USDC, 120n * USDC, 100n * USDC, 500n * USDC], 1_000n * USDC), [0.5, 0.5])).toBeNull();
+    expect(planVaultHedge(cluster([50n * USDC, 120n * USDC, 100n * USDC, 500n * USDC], 1_000n * USDC), [0.5, 0.5], [0.5, 0.5])).toBeNull();
   });
 
   it("covers the hot outcome on the cheaper leg, within the per-hedge cap", () => {
-    const h = planVaultHedge(lopsided, [0.62, 0.45])!;
+    const h = planVaultHedge(lopsided, [0.62, 0.45], [0.6, 0.45])!;
     // Cap: 2% of 1,000 cash = 20 USDC, under the 25 USDC ceiling.
     expect(h.usdcIn).toBeLessThanOrEqual(20n * USDC);
     // Leg 1 YES (0.45 + 1.5¢) buys more cover per dollar than leg 0 YES (0.62 + 1.5¢).
@@ -27,8 +27,15 @@ describe("keeper hedging", () => {
   });
 
   it("skips legs without a usable Kalshi price", () => {
-    expect(planVaultHedge(lopsided, [null, null])).toBeNull();
-    expect(planVaultHedge(lopsided, [0.62, null])!.leg).toBe(0);
+    expect(planVaultHedge(lopsided, [null, null], [0.6, 0.45])).toBeNull();
+    expect(planVaultHedge(lopsided, [0.62, null], [0.6, 0.45])!.leg).toBe(0);
+  });
+
+  it("never pays much more for cover than the pool's own price", () => {
+    // Leg 1 YES costs 46.5¢ on the exchange but the pool prices it at 40¢: skipped.
+    expect(planVaultHedge(lopsided, [0.62, 0.45], [0.6, 0.4])!.leg).toBe(0);
+    // Both legs well above the pool's price: no hedge at all.
+    expect(planVaultHedge(lopsided, [0.62, 0.45], [0.5, 0.3])).toBeNull();
   });
 
   it("keeps the exchange reserve able to pay every token", () => {

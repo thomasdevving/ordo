@@ -76,6 +76,11 @@ export function comboPrice(c: Cluster, set: OutcomeSet): { p: number; odds: numb
   return { p, odds: p > 0 ? 1 / p : null };
 }
 
+/** A JSON string that is safe inside an inline <script>: no tag can close it early. */
+export function scriptString(v: string): string {
+  return JSON.stringify(v).replace(/[<>&\u2028\u2029]/g, (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`);
+}
+
 /** Where the full app opens this combo in its bet slip. */
 export function appComboUrl(app: string, link: ComboLink): string {
   // The sharer rides along, so a bet placed in the app credits them like the Blink does.
@@ -158,8 +163,9 @@ export async function buildBuy(a: BuildArgs): Promise<{ transaction: string; mes
     cluster: a.clusterAddress,
     set: a.link.set,
     side: "buy",
-    byAmount: true,
-    quantity,
+    // Buy the quoted shares so the limit caps their price.
+    byAmount: false,
+    quantity: q.shares,
     limit,
     traderToken: await usdcAccount(a.account, a.config.usdcMint),
     treasury: a.config.treasury,

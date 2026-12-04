@@ -112,6 +112,7 @@ export async function finalizeResult(source: Address, proposer: Address): Promis
       { address: proposer, role: AccountRole.WRITABLE },
       { address: await proposalAddress(source), role: AccountRole.WRITABLE },
       { address: await mirrorLedgerAddress(source), role: AccountRole.WRITABLE },
+      { address: await oracleAddress(source), role: AccountRole.READONLY },
     ],
     enc(source),
   );
@@ -145,6 +146,7 @@ export async function registerOracle(relayer: TransactionSigner, source: Address
       { address: await mirrorConfigAddress(), role: AccountRole.READONLY },
       { address: await mirrorLedgerAddress(source), role: AccountRole.READONLY },
       { address: await oracleAddress(source), role: AccountRole.WRITABLE },
+      { address: await proposalAddress(source), role: AccountRole.READONLY },
       { address: SYSTEM_PROGRAM_ID, role: AccountRole.READONLY },
     ],
     w,

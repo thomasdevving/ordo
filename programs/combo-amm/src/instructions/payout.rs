@@ -7,6 +7,16 @@ use amm_math::OutcomeSet;
 use anchor_lang::prelude::*;
 use anchor_spl::token_interface::{Mint, TokenAccount, TokenInterface};
 
+/// After a void, exits wait until the hedges are redeemed (or a grace period
+/// passes), so a hedge's payout reaches everyone, not just whoever leaves last.
+fn hedges_cleared(c: &Cluster, book: &AccountInfo, now: i64) -> Result<()> {
+    require!(
+        HedgeBook::holds_nothing(book)? || now >= c.resolved_at.saturating_add(HEDGE_REDEEM_GRACE_SECONDS),
+        AmmError::HedgesOutstanding
+    );
+    Ok(())
+}
+
 // -------------------------------------------------------------------------
 // claim
 // -------------------------------------------------------------------------
@@ -27,12 +37,16 @@ pub struct Claim<'info> {
     #[account(address = cluster.load()?.mint)]
     pub mint: Box<InterfaceAccount<'info, Mint>>,
     pub token_program: Interface<'info, TokenInterface>,
+    /// CHECK: the cluster's hedge book PDA (may not exist).
+    #[account(seeds = [HEDGE_SEED, cluster.key().as_ref()], bump)]
+    pub book: UncheckedAccount<'info>,
 }
 
 pub fn claim(ctx: Context<Claim>) -> Result<()> {
     let pos = &ctx.accounts.position;
     let (amount, creator, id_bytes, bump) = {
         let mut c = ctx.accounts.cluster.load_mut()?;
+        hedges_cleared(&c, &ctx.accounts.book.to_account_info(), Clock::get()?.unix_timestamp)?;
         let amount = match c.status {
             status::SETTLED => {
                 if OutcomeSet(pos.outcome_set).contains(c.realized_state as usize) {
@@ -96,6 +110,9 @@ pub struct WithdrawLp<'info> {
     #[account(address = cluster.load()?.mint)]
     pub mint: Box<InterfaceAccount<'info, Mint>>,
     pub token_program: Interface<'info, TokenInterface>,
+    /// CHECK: the cluster's hedge book PDA (may not exist).
+    #[account(seeds = [HEDGE_SEED, cluster.key().as_ref()], bump)]
+    pub book: UncheckedAccount<'info>,
 }
 
 pub fn withdraw_lp(ctx: Context<WithdrawLp>) -> Result<()> {
@@ -103,6 +120,7 @@ pub fn withdraw_lp(ctx: Context<WithdrawLp>) -> Result<()> {
     let (amount, creator, id_bytes, bump) = {
         let mut c = ctx.accounts.cluster.load_mut()?;
         require!(c.status == status::SETTLED || c.status == status::VOIDED, AmmError::WrongStatus);
+        hedges_cleared(&c, &ctx.accounts.book.to_account_info(), Clock::get()?.unix_timestamp)?;
         require!(c.lp_shares_outstanding >= shares && shares > 0, AmmError::NothingToClaim);
         // Pro rata of what is left; the last LP out takes any rounding dust.
         let amount = (c.lp_payout_pool as u128 * shares as u128 / c.lp_shares_outstanding as u128) as u64;

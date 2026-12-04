@@ -23,6 +23,8 @@ import {
   liveAddress,
   parseKalshiMarket,
   statePrices,
+  legPrices,
+  ClusterStatus,
   type Cluster,
   type KalshiMarket,
   type LegOutcome,
@@ -224,6 +226,8 @@ async function liveTick() {
 
 /** Redeem every hedge whose leg has settled. Runs before the crank so a cluster resolves with its hedges paid back. */
 async function redeemSettled(addr: Address, c: Cluster, book: HedgeBook) {
+  // The program only pays hedges back once trading has stopped.
+  if (c.status === ClusterStatus.Funding || c.status === ClusterStatus.Open) return;
   if (!book.yes.some((v) => v > 0n) && !book.no.some((v) => v > 0n)) return;
   const { ledgers, outcomes } = await ledgersOf(c);
   for (const { leg, side } of redeemable(book, outcomes)) {
@@ -251,7 +255,7 @@ async function maybeHedge(rows: { addr: Address; c: Cluster }[]) {
       const q = quotes.get(t);
       return q && q.status === "active" ? q.mid : null;
     });
-    const h = planVaultHedge(c, mids);
+    const h = planVaultHedge(c, mids, legPrices(statePrices(c.base, c.lean, c.valid), c.numLegs));
     if (!h) continue;
     try {
       const { ledgers } = await ledgersOf(c);

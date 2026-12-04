@@ -14,6 +14,8 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { address, type Address, type Instruction, type KeyPairSigner } from "@solana/kit";
 import {
+  legPrices,
+  statePrices,
   associatedTokenAddress,
   fetchCluster,
   fetchExchange,
@@ -146,7 +148,7 @@ if (cmd === "setup") {
   check(!!refused && /HedgeDoesNotHelp/.test(refused), "a hedge that doesn't lower the worst case is refused (HedgeDoesNotHelp)");
 
   // The keeper's own plan, with Kalshi-like mids, the trigger off and a 3 USDC budget.
-  const h = planVaultHedge(c0!, [0.55, 0.45], { ...HEDGE_DEFAULTS, triggerBps: 0, cashShareBps: 10_000, maxSpend: 3_000_000n, minSpend: 100_000n });
+  const h = planVaultHedge(c0!, [0.55, 0.45], legPrices(statePrices(c0!.base, c0!.lean, c0!.valid), c0!.numLegs), { ...HEDGE_DEFAULTS, triggerBps: 0, cashShareBps: 10_000, maxSpend: 3_000_000n, minSpend: 100_000n });
   check(!!h && h.leg === 1 && h.side === "yes", `the keeper picks Leg 2 YES (ask ${usd(h!.ask)})`);
   const before = worstCase(c0!);
   await record("keeper hedges Leg 2 YES", operator, await hedgeIxs(c0!, h!, [l1, l2][h!.leg]), 300_000);

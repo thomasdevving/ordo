@@ -92,6 +92,10 @@ pub fn trade(ctx: Context<Trade>, args: TradeArgs) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let set = OutcomeSet(args.outcome_set);
     let has_integrator = ctx.accounts.integrator_token.is_some();
+    if let Some(t) = &ctx.accounts.integrator_token {
+        // The integrator's cut is for whoever routed the trade, not a rebate.
+        require_keys_neq!(t.owner, ctx.accounts.trader.key(), AmmError::SelfReferral);
+    }
     let vault_bps = ctx.accounts.config.vault_fee_bps;
     let integrator_bps = ctx.accounts.config.integrator_share_bps;
     let cluster_key = ctx.accounts.cluster.key();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decodeCluster, footballJoint, liquidityAt, OutcomeSet, USDC } from "@predictorial/sdk";
+import { decodeCluster, footballJoint, liquidityAt, OutcomeSet, PROGRAM_ID, USDC } from "@predictorial/sdk";
 import fixture from "../../sdk/test/fixtures/cluster.json";
 import {
   buyShares,
@@ -160,10 +160,12 @@ describe("share links", () => {
   it("round-trips a combo through the Blink wrapper", () => {
     const sim = createDemoSim();
     const set = combo(sim, { 0: true, 3: false });
-    const { action, blink } = shareLinks(sim.address, set, 20);
+    // Shared links only ever point at real pools; any valid address stands in.
+    const pool = PROGRAM_ID;
+    const { action, blink } = shareLinks(pool, set, 20);
     for (const url of [action, blink, "solana-action:" + action]) {
       const link = parseComboLink(url);
-      expect(link.cluster).toBe(sim.address);
+      expect(link.cluster).toBe(pool);
       expect(link.set.equals(set)).toBe(true);
       expect(link.amount).toBe(20);
     }

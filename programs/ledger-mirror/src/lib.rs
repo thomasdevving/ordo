@@ -13,7 +13,7 @@
 //!   cannot propose a result for them at all.
 
 use anchor_lang::prelude::*;
-use anchor_lang::system_program::{create_account, CreateAccount};
+use anchor_lang::system_program::{allocate, assign, create_account, transfer, Allocate, Assign, CreateAccount, Transfer};
 
 pub mod exchange;
 pub mod pyth;
@@ -32,6 +32,12 @@ pub const LEDGER_LEN: usize = 568;
 pub const RESULT_OFFSET: usize = 561;
 pub const SETTLED_FLAG_OFFSET: usize = 563;
 pub const PAYOUT_OFFSET: usize = 564;
+/// Layout fields the AMM checks at resolve (DFlow tag, YES mint). Once written
+/// they can't change, so the relayer can't break a leg's layout to void it.
+pub const FROZEN_RANGES: [(usize, usize); 2] = [(0, 8), (488, 520)];
+
+/// Strike exponents allowed when registering a price leg.
+pub const MAX_STRIKE_EXPO: i32 = 12;
 
 /// How long a proposed result waits before anyone can finalize it.
 pub const CHALLENGE_SECONDS: i64 = 30 * 60;
@@ -80,6 +86,8 @@ pub mod ledger_mirror {
         Ok(())
     }
 
+    /// The program's upgrade authority names a new relayer (for example after
+    /// a key is lost or leaked).
     pub fn set_relayer(ctx: Context<SetRelayer>, relayer: Pubkey) -> Result<()> {
         ctx.accounts.config.relayer = relayer;
         Ok(())
@@ -89,20 +97,27 @@ pub mod ledger_mirror {
     pub fn create_mirror(ctx: Context<CreateMirror>, source: Pubkey) -> Result<()> {
         let bump = ctx.bumps.mirror;
         let seeds: &[&[u8]] = &[LEDGER_SEED, source.as_ref(), &[bump]];
-        let lamports = Rent::get()?.minimum_balance(LEDGER_LEN);
-        create_account(
-            CpiContext::new_with_signer(
-                ctx.accounts.system_program.key(),
-                CreateAccount {
-                    from: ctx.accounts.relayer.to_account_info(),
-                    to: ctx.accounts.mirror.to_account_info(),
-                },
-                &[seeds],
-            ),
-            lamports,
-            LEDGER_LEN as u64,
-            &crate::ID,
-        )?;
+        let rent = Rent::get()?.minimum_balance(LEDGER_LEN);
+        let sys = ctx.accounts.system_program.key();
+        let mirror = ctx.accounts.mirror.to_account_info();
+        let held = mirror.lamports();
+        if held == 0 {
+            create_account(
+                CpiContext::new_with_signer(sys, CreateAccount { from: ctx.accounts.relayer.to_account_info(), to: mirror }, &[seeds]),
+                rent,
+                LEDGER_LEN as u64,
+                &crate::ID,
+            )?;
+        } else {
+            // Someone sent lamports to the PDA first (create_account would fail):
+            // top it up, then allocate and assign it as the PDA.
+            require!(mirror.owner == &anchor_lang::system_program::ID && mirror.data_is_empty(), MirrorError::NotAMirror);
+            if held < rent {
+                transfer(CpiContext::new(sys, Transfer { from: ctx.accounts.relayer.to_account_info(), to: mirror.clone() }), rent - held)?;
+            }
+            allocate(CpiContext::new_with_signer(sys, Allocate { account_to_allocate: mirror.clone() }, &[seeds]), LEDGER_LEN as u64)?;
+            assign(CpiContext::new_with_signer(sys, Assign { account_to_assign: mirror }, &[seeds]), &crate::ID)?;
+        }
         emit!(MirrorCreated { source, mirror: ctx.accounts.mirror.key() });
         Ok(())
     }
@@ -122,6 +137,14 @@ pub mod ledger_mirror {
         for guarded in [RESULT_OFFSET, SETTLED_FLAG_OFFSET] {
             if (start..end).contains(&guarded) {
                 require!(bytes[guarded - start] == data[guarded], MirrorError::ResultNeedsProposal);
+            }
+        }
+        for (lo, hi) in FROZEN_RANGES {
+            if data[lo..hi].iter().all(|b| *b == 0) {
+                continue;
+            }
+            for i in lo.max(start)..hi.min(end) {
+                require!(bytes[i - start] == data[i], MirrorError::LayoutFrozen);
             }
         }
         data[start..end].copy_from_slice(&bytes);
@@ -161,6 +184,8 @@ pub mod ledger_mirror {
         let now = Clock::get()?.unix_timestamp;
         let p = &ctx.accounts.proposal;
         require!(now >= p.proposed_at + CHALLENGE_SECONDS, MirrorError::InWindow);
+        // A leg that got an oracle after the proposal settles from Pyth only.
+        require!(ctx.accounts.oracle.data_is_empty(), MirrorError::OracleLeg);
         let info = ctx.accounts.mirror.to_account_info();
         require_keys_eq!(*info.owner, crate::ID, MirrorError::NotAMirror);
         let mut data = info.try_borrow_mut_data()?;
@@ -177,6 +202,12 @@ pub mod ledger_mirror {
         require!(args.strike_type == strike::LESS || args.floor.is_some(), MirrorError::BadStrike);
         require!(args.strike_type == strike::GREATER || args.cap.is_some(), MirrorError::BadStrike);
         require!(args.settle_time > Clock::get()?.unix_timestamp, MirrorError::BadStrike);
+        require!((-MAX_STRIKE_EXPO..=MAX_STRIKE_EXPO).contains(&args.expo), MirrorError::BadStrike);
+        if let (Some(floor), Some(cap)) = (args.floor, args.cap) {
+            require!(floor <= cap, MirrorError::BadStrike);
+        }
+        // A result already proposed would leave two ways to settle the leg.
+        require!(ctx.accounts.proposal.data_is_empty(), MirrorError::ProposalPending);
         let info = ctx.accounts.mirror.to_account_info();
         require_keys_eq!(*info.owner, crate::ID, MirrorError::NotAMirror);
         require!(!is_settled(&info.try_borrow_data()?), MirrorError::Settled);
@@ -193,21 +224,22 @@ pub mod ledger_mirror {
         Ok(())
     }
 
-    /// Anyone settles a price leg from a fully verified Pyth price update
-    /// published in the window right after the settle time.
+    /// Anyone settles a price leg from a fully verified Pyth price update:
+    /// the first one published at or after the settle time (its previous
+    /// update came before it), so the settler can't pick a favourable tick.
     pub fn settle_from_pyth(ctx: Context<SettleFromPyth>, source: Pubkey) -> Result<()> {
         let o = &ctx.accounts.oracle;
         let price = pyth::read_price_update(&ctx.accounts.price_update.to_account_info()).ok_or(MirrorError::BadPriceUpdate)?;
         require!(price.fully_verified, MirrorError::BadPriceUpdate);
         require!(price.feed_id == o.feed_id, MirrorError::WrongFeed);
         require!(
-            price.publish_time >= o.settle_time && price.publish_time <= o.settle_time + ORACLE_WINDOW_SECONDS,
+            price.prev_publish_time < o.settle_time && price.publish_time >= o.settle_time && price.publish_time <= o.settle_time + ORACLE_WINDOW_SECONDS,
             MirrorError::OutsideWindow
         );
         require!(price.price > 0, MirrorError::BadPriceUpdate);
         require!((price.conf as u128) * 10_000 <= (price.price as u128) * (MAX_CONF_BPS as u128), MirrorError::LowConfidence);
 
-        let yes = pyth::strike_holds(price.price, price.expo, o.strike_type, o.floor, o.cap, o.expo);
+        let yes = pyth::strike_holds(price.price, price.expo, o.strike_type, o.floor, o.cap, o.expo).ok_or(MirrorError::BadStrike)?;
         let result = if yes { b'Y' } else { b'N' };
         let info = ctx.accounts.mirror.to_account_info();
         require_keys_eq!(*info.owner, crate::ID, MirrorError::NotAMirror);
@@ -305,9 +337,13 @@ pub struct InitMirrorConfig<'info> {
 
 #[derive(Accounts)]
 pub struct SetRelayer<'info> {
-    pub relayer: Signer<'info>,
-    #[account(mut, seeds = [CONFIG_SEED], bump = config.bump, has_one = relayer @ MirrorError::Unauthorized)]
+    pub authority: Signer<'info>,
+    #[account(mut, seeds = [CONFIG_SEED], bump = config.bump)]
     pub config: Account<'info, MirrorConfig>,
+    #[account(constraint = program.programdata_address()? == Some(program_data.key()))]
+    pub program: Program<'info, crate::program::LedgerMirror>,
+    #[account(constraint = program_data.upgrade_authority_address == Some(authority.key()) @ MirrorError::Unauthorized)]
+    pub program_data: Account<'info, ProgramData>,
 }
 
 #[derive(Accounts)]
@@ -376,6 +412,9 @@ pub struct FinalizeResult<'info> {
     /// CHECK: owner, size and settled flag are checked in the handler.
     #[account(mut, seeds = [LEDGER_SEED, source.as_ref()], bump)]
     pub mirror: UncheckedAccount<'info>,
+    /// CHECK: must be empty: a price leg settles from Pyth only.
+    #[account(seeds = [ORACLE_SEED, source.as_ref()], bump)]
+    pub oracle: UncheckedAccount<'info>,
 }
 
 #[derive(Accounts)]
@@ -390,6 +429,9 @@ pub struct RegisterOracle<'info> {
     pub mirror: UncheckedAccount<'info>,
     #[account(init, payer = relayer, space = 8 + OracleSpec::INIT_SPACE, seeds = [ORACLE_SEED, source.as_ref()], bump)]
     pub oracle: Account<'info, OracleSpec>,
+    /// CHECK: must be empty: no result may be pending for a price leg.
+    #[account(seeds = [PROPOSAL_SEED, source.as_ref()], bump)]
+    pub proposal: UncheckedAccount<'info>,
     pub system_program: Program<'info, System>,
 }
 
@@ -497,4 +539,10 @@ pub enum MirrorError {
     Slippage,
     #[msg("The reserve would not cover every outstanding token")]
     Undercollateralised,
+    #[msg("Only a combo-amm vault can buy outcome tokens")]
+    NotAVault,
+    #[msg("The ledger's tag and YES mint can't change once written")]
+    LayoutFrozen,
+    #[msg("A result is already proposed for this leg")]
+    ProposalPending,
 }

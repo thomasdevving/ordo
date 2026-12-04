@@ -11,6 +11,7 @@ use combo_amm::state::{status, HedgeBook};
 use common::*;
 use solana_keypair::Keypair;
 use solana_signer::Signer;
+use solana_program_pack::Pack;
 
 const PRIOR: [f64; 4] = [0.30, 0.20, 0.15, 0.35];
 const YES: u8 = 1;
@@ -304,21 +305,19 @@ fn redeemed_before_settlement_the_book_is_as_if_unhedged() {
 }
 
 #[test]
-fn redeemed_after_settlement_the_payout_goes_to_the_winners() {
+fn settling_waits_until_the_hedges_are_redeemed() {
     let mut w = world();
     w.fund(1_000 * USDC);
     w.hedge(YES, 100 * USDC).unwrap();
+    // Not while the pool still trades: unbooking mid-game could lock trading.
+    expect_err(w.redeem(YES), "WrongStatus");
     w.finish(b'Y', b'Y');
+    // Every leg has settled, so the hedge is redeemable; settle only after it is.
+    expect_err(w.env.resolve(&w.c), "HedgesOutstanding");
+    w.redeem(YES).unwrap();
     w.env.resolve(&w.c).unwrap();
     let c = w.env.cluster(&w.c.key);
-    // Settled on the net book: the hedge had covered part of what winners are owed.
-    assert_eq!(c.reserved, 400 * USDC - TOKENS_FOR_100);
-    let lp_pool = c.lp_payout_pool;
-
-    w.redeem(YES).unwrap();
-    let c = w.env.cluster(&w.c.key);
     assert_eq!(c.reserved, 400 * USDC);
-    assert_eq!(c.lp_payout_pool, lp_pool);
     let (t, ta) = (w.trader.insecure_clone(), w.trader_ta);
     let before = w.env.balance(&ta);
     w.env.claim(&w.c, &t, &ta, OutcomeSet::from_states(&[3])).unwrap();
@@ -326,6 +325,36 @@ fn redeemed_after_settlement_the_payout_goes_to_the_winners() {
     let (lp, lp_ta) = (w.lp.insecure_clone(), w.lp_ta);
     w.env.withdraw_lp(&w.c, &lp, &lp_ta).unwrap();
     assert_eq!(w.env.balance(&w.c.vault), 0);
+}
+
+#[test]
+fn after_a_void_nobody_exits_before_the_hedge_pays_back() {
+    let mut w = world();
+    w.fund(1_000 * USDC);
+    w.hedge(YES, 100 * USDC).unwrap();
+    // Leg B ends scalar: the pool voids, while leg A's hedge has paid off.
+    w.finish(b'Y', b'S');
+    w.env.resolve(&w.c).unwrap();
+    assert_eq!(w.env.cluster(&w.c.key).status, status::VOIDED);
+    let (t, ta) = (w.trader.insecure_clone(), w.trader_ta);
+    let (lp, lp_ta) = (w.lp.insecure_clone(), w.lp_ta);
+    expect_err(w.env.claim(&w.c, &t, &ta, OutcomeSet::from_states(&[3])), "HedgesOutstanding");
+    expect_err(w.env.withdraw_lp(&w.c, &lp, &lp_ta), "HedgesOutstanding");
+    w.redeem(YES).unwrap();
+    w.env.claim(&w.c, &t, &ta, OutcomeSet::from_states(&[3])).unwrap();
+    w.env.withdraw_lp(&w.c, &lp, &lp_ta).unwrap();
+    assert_eq!(w.env.balance(&w.c.vault), 0);
+}
+
+#[test]
+fn the_vault_never_pays_more_than_its_own_price_for_cover() {
+    let mut w = world();
+    w.fund(2_000 * USDC);
+    // The pool prices leg A YES near 58%; an ask of 72¢ is over the 5¢ margin.
+    w.quote(700_000);
+    expect_err(w.hedge(YES, 50 * USDC), "HedgeTooExpensive");
+    w.quote(550_000);
+    w.hedge(YES, 50 * USDC).unwrap();
 }
 
 #[test]
@@ -346,4 +375,43 @@ fn a_losing_hedge_pays_nothing_and_costs_only_what_it_cost() {
     assert_eq!(c.lp_payout_pool, unhedged.cash - 100 * USDC);
     // Nothing left to redeem.
     expect_err(w.redeem(YES), "NothingToClaim");
+}
+
+#[test]
+fn only_a_vault_can_buy_from_the_exchange() {
+    let mut w = world();
+    w.fund(1_000 * USDC);
+    // A plain wallet with USDC and a YES token account tries to buy directly.
+    let (t, ta) = (w.trader.insecure_clone(), w.trader_ta);
+    let out = Pubkey::new_unique();
+    let mut data = vec![0u8; spl_token_interface::state::Account::LEN];
+    spl_token_interface::state::Account {
+        mint: w.x.yes_mint,
+        owner: t.pubkey(),
+        amount: 0,
+        delegate: None.into(),
+        state: spl_token_interface::state::AccountState::Initialized,
+        is_native: None.into(),
+        delegated_amount: 0,
+        close_authority: None.into(),
+    }
+    .pack_into_slice(&mut data);
+    w.env.set_raw(out, TOKEN_PROGRAM, data);
+    let ix = Instruction {
+        program_id: MIRROR,
+        accounts: ledger_mirror::accounts::BuyOutcome {
+            buyer: t.pubkey(),
+            market: w.x.market,
+            ledger: w.env.legs[0].ledger,
+            reserve: w.x.reserve,
+            buyer_usdc: ta,
+            outcome_mint: w.x.yes_mint,
+            buyer_out: out,
+            usdc_mint: w.env.mint,
+            token_program: TOKEN_PROGRAM,
+        }
+        .to_account_metas(None),
+        data: ledger_mirror::instruction::BuyOutcome { side: YES, usdc_in: 10 * USDC, min_out: 0 }.data(),
+    };
+    expect_err(w.env.send(&[ix], &[&t]), "NotAVault");
 }

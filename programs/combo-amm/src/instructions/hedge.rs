@@ -21,6 +21,7 @@ use anchor_lang::prelude::*;
 use anchor_lang::solana_program::instruction::{AccountMeta, Instruction};
 use anchor_lang::solana_program::program::invoke_signed;
 use anchor_spl::token_interface::{Mint, TokenAccount, TokenInterface};
+use amm_math::{lmsr, OutcomeSet};
 
 pub mod side {
     pub const NO: u8 = 0;
@@ -43,6 +44,39 @@ pub fn worst_case(c: &Cluster) -> i128 {
         }
     }
     m as i128 - c.cash as i128
+}
+
+/// The pool's own probability that leg `leg` lands on `s`, as Q62.
+pub fn side_price(c: &Cluster, leg: usize, s: u8) -> Result<u128> {
+    let n = c.num_states();
+    let valid = c.valid_set();
+    let mut set = OutcomeSet::default();
+    let mut top = i64::MIN;
+    for w in 0..n {
+        if valid.contains(w) {
+            top = top.max(c.lean[w]);
+            if covers(w, leg, s) {
+                set.insert(w);
+            }
+        }
+    }
+    if set.is_empty() {
+        return Ok(0);
+    }
+    Ok(lmsr::set_probability_with_max(&c.base[..n], &c.lean[..n], &valid, &set, top).map_err(AmmError::from)?)
+}
+
+/// Probabilities from `lmsr::set_probability*` are Q62.
+const P_ONE: u128 = 1 << 62;
+
+/// Whether `usdc_in` for `tokens` is within the tolerance of `price` (Q62).
+pub fn fair_cost(usdc_in: u64, tokens: u64, price: u128) -> bool {
+    let tolerance = P_ONE * HEDGE_PRICE_TOLERANCE_BPS as u128 / 10_000;
+    let ceiling = price.saturating_add(tolerance).min(P_ONE);
+    match (usdc_in as u128).checked_mul(P_ONE) {
+        Some(paid) => (tokens as u128).checked_mul(ceiling).map_or(true, |have| have >= paid),
+        None => false,
+    }
 }
 
 /// Book `tokens` of leg `leg` / `side` against the liability vector (negative to unbook).
@@ -118,6 +152,9 @@ pub fn hedge(ctx: Context<Hedge>, leg_index: u8, s: u8, usdc_in: u64, min_tokens
         let (id, bump) = c.signer_seeds();
         (c.creator, id, bump, worst_case(&c))
     };
+    // Tokens are booked 1:1 against USDC liability, so they must share its units.
+    require!(ctx.accounts.outcome_mint.decimals == ctx.accounts.mint.decimals, AmmError::BadTokenAccount);
+    let vault_before = ctx.accounts.vault.amount;
     let book = &mut ctx.accounts.book;
     if book.cluster == Pubkey::default() {
         book.cluster = cluster_key;
@@ -164,12 +201,18 @@ pub fn hedge(ctx: Context<Hedge>, leg_index: u8, s: u8, usdc_in: u64, min_tokens
         &[signer],
     )?;
     ctx.accounts.hedge_token.reload()?;
+    ctx.accounts.vault.reload()?;
     let got = ctx.accounts.hedge_token.amount.checked_sub(held_before).ok_or(AmmError::MathOverflow)?;
     require!(got >= min_tokens && got > 0, AmmError::SlippageExceeded);
     require!(got <= i64::MAX as u64, AmmError::MathOverflow);
+    // What actually left the vault, not what was asked for.
+    let spent = vault_before.checked_sub(ctx.accounts.vault.amount).ok_or(AmmError::MathOverflow)?;
 
     let mut c = ctx.accounts.cluster.load_mut()?;
-    c.cash -= usdc_in;
+    require!(c.cash >= spent, AmmError::NoLiquidity);
+    // Never pay more for cover than the pool's own price for that pick, plus a margin.
+    require!(fair_cost(spent, got, side_price(&c, leg_index as usize, s)?), AmmError::HedgeTooExpensive);
+    c.cash -= spent;
     book_tokens(&mut c, leg_index as usize, s, got as i64);
     let after_worst = worst_case(&c);
     // Only hedges that make the worst outcome better; a keeper can't drain the vault this way.
@@ -179,13 +222,13 @@ pub fn hedge(ctx: Context<Hedge>, leg_index: u8, s: u8, usdc_in: u64, min_tokens
     let book = &mut ctx.accounts.book;
     let held = if s == side::YES { &mut book.yes } else { &mut book.no };
     held[leg_index as usize] = held[leg_index as usize].checked_add(got).ok_or(AmmError::MathOverflow)?;
-    book.spent = book.spent.checked_add(usdc_in).ok_or(AmmError::MathOverflow)?;
+    book.spent = book.spent.checked_add(spent).ok_or(AmmError::MathOverflow)?;
 
     emit_cpi!(HedgePlaced {
         cluster: cluster_key,
         leg: leg_index,
         side: s,
-        usdc_in,
+        usdc_in: spent,
         tokens: got,
         worst_before: before_worst.clamp(i64::MIN as i128, i64::MAX as i128) as i64,
         worst_after: after_worst.clamp(i64::MIN as i128, i64::MAX as i128) as i64,
@@ -228,15 +271,18 @@ pub struct RedeemHedge<'info> {
     pub token_program: Interface<'info, TokenInterface>,
 }
 
-/// Anyone may redeem a hedge once its leg has settled. The payout goes back
-/// where the hedge's cost came from: cash before settlement, the winners'
-/// reserve and the LP pool after it, the refund pool after a void.
+/// Anyone may redeem a hedge once its leg has settled and the pool has stopped
+/// trading (redeeming mid-game would put liability back on outcomes the result
+/// already ruled out, which can lock trading). The payout goes back where the
+/// hedge's cost came from: cash before settlement, the refund and LP pools
+/// after a void. A pool can't settle with hedges outstanding.
 pub fn redeem_hedge(ctx: Context<RedeemHedge>, leg_index: u8, s: u8) -> Result<()> {
     require!(s == side::YES || s == side::NO, AmmError::InvalidParameters);
     let cluster_key = ctx.accounts.cluster.key();
     let li = leg_index as usize;
     let (creator, id_bytes, bump) = {
         let c = ctx.accounts.cluster.load()?;
+        require!(c.status != status::OPEN && c.status != status::FUNDING, AmmError::WrongStatus);
         require!(li < c.num_legs as usize, AmmError::LegMismatch);
         require_keys_eq!(ctx.accounts.leg.key(), c.legs[li], AmmError::LegMismatch);
         let (id, bump) = c.signer_seeds();
@@ -324,4 +370,21 @@ pub fn apply_redeem(c: &mut Cluster, leg: usize, s: u8, tokens: u64, paid: u64) 
         _ => book_tokens(c, leg, s, -(tokens as i64)),
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cover_costs_at_most_the_pool_price_plus_the_margin() {
+        let half = P_ONE / 2;
+        // 100 tokens at 55¢ against a 50% pool price: within 5¢.
+        assert!(fair_cost(54, 100, half));
+        assert!(fair_cost(5_499_000, 10_000_000, half));
+        // 56¢ is over it.
+        assert!(!fair_cost(5_600_000, 10_000_000, half));
+        // Never above $1 a token, whatever the pool says.
+        assert!(!fair_cost(1_000_001, 1_000_000, P_ONE));
+    }
 }

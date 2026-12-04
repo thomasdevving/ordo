@@ -3,7 +3,7 @@ import { tickerBytes, Writer } from "./bytes";
 import { DEFAULT_PARAMS, EVENT_AUTHORITY, PROGRAM_ID, SYSTEM_PROGRAM_ID, TOKEN_PROGRAM_ID, type ClusterParams } from "./constants";
 import idl from "./idl/combo_amm.json";
 import { OutcomeSet } from "./outcome";
-import { clusterAddress, configAddress, legAddress, liveAddress, lpAddress, positionAddress, programDataAddress, vaultAddress } from "./pda";
+import { clusterAddress, configAddress, hedgeBookPda, legAddress, liveAddress, lpAddress, positionAddress, programDataAddress, vaultAddress } from "./pda";
 
 const DISC: Record<string, number[]> = Object.fromEntries(idl.instructions.map((i) => [i.name, i.discriminator]));
 
@@ -244,7 +244,7 @@ export async function resolveCluster(a: { cluster: Address; legLedgers: Address[
   const rest: Meta[] = [];
   for (const ledger of a.legLedgers) rest.push(r(await legAddress(ledger)), r(ledger));
   if (a.live) rest.push(r(await liveAddress(a.cluster)));
-  return ix("resolve_cluster", [r(await configAddress()), w(a.cluster), ...ev, ...rest]);
+  return ix("resolve_cluster", [r(await configAddress()), w(a.cluster), r(await hedgeBookPda(a.cluster)), ...ev, ...rest]);
 }
 
 export function voidCluster(cluster: Address): Instruction {
@@ -268,6 +268,7 @@ export async function claim(a: {
     w(a.ownerToken),
     r(a.mint),
     r(a.tokenProgram ?? TOKEN_PROGRAM_ID),
+    r(await hedgeBookPda(a.cluster)),
     ...ev,
   ]);
 }
@@ -288,6 +289,7 @@ export async function withdrawLp(a: {
     w(a.ownerToken),
     r(a.mint),
     r(a.tokenProgram ?? TOKEN_PROGRAM_ID),
+    r(await hedgeBookPda(a.cluster)),
     ...ev,
   ]);
 }

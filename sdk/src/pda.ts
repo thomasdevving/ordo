@@ -26,6 +26,8 @@ export const positionAddress = (cluster: Address, owner: Address, set: OutcomeSe
   pda([text(SEEDS.position), enc.encode(cluster) as Uint8Array, enc.encode(owner) as Uint8Array, set.hash()]);
 /** In-play state of a cluster (exists once the keeper has turned live trading on). */
 export const liveAddress = (cluster: Address) => pda([text(SEEDS.live), enc.encode(cluster) as Uint8Array]);
+/** The cluster's hedge book; resolve, claim and withdraw_lp check it is empty. */
+export const hedgeBookPda = (cluster: Address) => pda([text("hedge"), enc.encode(cluster) as Uint8Array]);
 export const programDataAddress = (program: Address = PROGRAM_ID) =>
   pda([enc.encode(program) as Uint8Array], BPF_LOADER_UPGRADEABLE_ID);
 

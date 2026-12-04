@@ -152,6 +152,9 @@ export const NAME_RULE = /^[A-Za-z0-9_]{3,20}$/;
 const GROUP_NAME_RULE = /^[\p{L}\p{N} _'!&.-]{3,32}$/u;
 /** A signed request is only good for this long. */
 export const SIGNED_TTL_S = 10 * 60;
+/** Ceilings that keep the store (one JSON file) small whatever free wallets do. */
+export const MAX_NAMES = 50_000;
+export const MAX_GROUPS = 10_000;
 
 export interface Group {
   id: string;
@@ -195,6 +198,10 @@ export class Social {
   private names = new Map<string, { name: string; at: number }>();
   private groups = new Map<string, Group>();
   private games = new Map<string, GameInfo>();
+  /** Lower-cased name → wallet, so lookups don't scan every name. */
+  private byName = new Map<string, string>();
+  /** Signatures already used, until they would have expired anyway: a signed message works once. */
+  private used = new Map<string, number>();
 
   constructor(
     private readonly file?: string,
@@ -206,6 +213,7 @@ export class Social {
       for (const [id, g] of Object.entries(saved.groups ?? {})) this.groups.set(id, g);
       for (const [c, g] of Object.entries(saved.games ?? {})) this.games.set(c, g);
     }
+    for (const [a, n] of this.names) this.byName.set(n.name.toLowerCase(), a);
   }
 
   /** Remember each pool's name and labels from a market list; saves only when something changed. */
@@ -237,9 +245,7 @@ export class Social {
   }
 
   addressOf(name: string): string | null {
-    const lower = name.toLowerCase();
-    for (const [a, n] of this.names) if (n.name.toLowerCase() === lower) return a;
-    return null;
+    return this.byName.get(name.toLowerCase()) ?? null;
   }
 
   group(id: string): Group | null {
@@ -255,6 +261,10 @@ export class Social {
     await this.verify(address, signedText.name(address, name, at), at, signature);
     const taken = this.addressOf(name);
     if (taken && taken !== address) throw new SocialError("That username is taken.", 409);
+    const old = this.names.get(address);
+    if (!old && this.names.size >= MAX_NAMES) throw new SocialError("Usernames are full for now.", 503);
+    if (old) this.byName.delete(old.name.toLowerCase());
+    this.byName.set(name.toLowerCase(), address);
     this.names.set(address, { name, at });
     this.save();
     return { address, name };
@@ -265,6 +275,7 @@ export class Social {
     if (!GROUP_NAME_RULE.test(clean)) throw new SocialError("Group names are 3 to 32 characters.");
     await this.verify(address, signedText.createGroup(address, clean, at), at, signature);
     if (this.groupsOf(address).filter((g) => g.owner === address).length >= 20) throw new SocialError("You've started 20 groups already.", 429);
+    if (this.groups.size >= MAX_GROUPS) throw new SocialError("Groups are full for now.", 503);
     let id = "";
     do id = randomBytes(6).toString("base64url");
     while (this.groups.has(id));
@@ -311,6 +322,9 @@ export class Social {
     const key = await getPublicKeyFromAddress(address as Address);
     const ok = await verifySignature(key, sig as SignatureBytes, new TextEncoder().encode(text));
     if (!ok) throw new SocialError("The wallet signature doesn't match.", 401);
+    for (const [k, until] of this.used) if (until < now) this.used.delete(k);
+    if (this.used.has(signature)) throw new SocialError("That signature was already used. Try again.", 401);
+    this.used.set(signature, at + SIGNED_TTL_S);
   }
 
   private save() {

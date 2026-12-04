@@ -55,6 +55,10 @@ pub struct ResolveCluster<'info> {
     pub config: Account<'info, Config>,
     #[account(mut)]
     pub cluster: AccountLoader<'info, Cluster>,
+    /// CHECK: the cluster's hedge book PDA (may not exist); a cluster can only
+    /// settle once its hedges are redeemed.
+    #[account(seeds = [HEDGE_SEED, cluster.key().as_ref()], bump)]
+    pub book: UncheckedAccount<'info>,
     // remaining_accounts: [leg_0, ledger_0, leg_1, ledger_1, ...] in leg order,
     // then the live account when the cluster went live.
 }
@@ -117,6 +121,9 @@ pub fn resolve_cluster<'info>(ctx: Context<'info, ResolveCluster<'info>>) -> Res
 
     match verdict {
         Verdict::Settle(w) => {
+            // Every leg has settled, so every hedge is redeemable: redeem first,
+            // so the realized state's liability is gross again and fully reserved.
+            require!(HedgeBook::holds_nothing(&ctx.accounts.book.to_account_info())?, AmmError::HedgesOutstanding);
             let reserved = c.liability[w].max(0) as u64;
             // Solvency held after every trade, so cash covers the realized state.
             require!(c.cash >= reserved, AmmError::Insolvent);
@@ -156,10 +163,8 @@ pub fn void_cluster(ctx: Context<VoidCluster>) -> Result<()> {
             require!(now >= c.close_time, AmmError::TooEarly);
             void_reason::NEVER_OPENED
         }
-        status::OPEN | status::CLOSED => {
-            require!(now >= c.close_time.saturating_add(RESOLVE_GRACE_SECONDS), AmmError::TooEarly);
-            void_reason::TIMEOUT
-        }
+        // Open and closed clusters void through resolve_cluster, which reads the
+        // ledgers first, so a settled game can't be voided by a losing bettor.
         _ => return err!(AmmError::WrongStatus),
     };
     let (refund_pool, lp_pool) = apply_void(&mut c, reason, now);

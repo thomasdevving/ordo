@@ -60,6 +60,12 @@ pub enum AmmError {
     LiveWindowInvalid,
     #[msg("A hedge must improve the vault's worst case")]
     HedgeDoesNotHelp,
+    #[msg("A hedge may not cost more than the pool's own price for that pick")]
+    HedgeTooExpensive,
+    #[msg("Redeem the vault's hedges first")]
+    HedgesOutstanding,
+    #[msg("A trader can't be their own integrator")]
+    SelfReferral,
 }
 
 impl From<amm_math::MathError> for AmmError {

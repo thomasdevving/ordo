@@ -1,4 +1,5 @@
 /** Hash routes, so the static Vercel build needs no rewrites. */
+import { isAddress } from "@solana/kit";
 import { useEffect, useState } from "react";
 
 export type Route =
@@ -39,7 +40,7 @@ export function parseRoute(hash: string): Route {
             cluster: parts[1],
             set: parts[2],
             ...(Number(parts[3]) > 0 ? { amount: Number(parts[3]) } : {}),
-            ...(ADDRESS.test(parts[4] ?? "") ? { ref: parts[4] } : {}),
+            ...(isAddress(parts[4] ?? "") ? { ref: parts[4] } : {}),
           }
         : { page: "home" };
     case "u":

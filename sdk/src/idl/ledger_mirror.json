@@ -290,6 +290,28 @@
               }
             ]
           }
+        },
+        {
+          "name": "oracle",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  111,
+                  114,
+                  97,
+                  99,
+                  108,
+                  101
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "source"
+              }
+            ]
+          }
         }
       ],
       "args": [
@@ -933,6 +955,30 @@
           }
         },
         {
+          "name": "proposal",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  111,
+                  112,
+                  111,
+                  115,
+                  97,
+                  108
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "source"
+              }
+            ]
+          }
+        },
+        {
           "name": "system_program",
           "address": "11111111111111111111111111111111"
         }
@@ -954,6 +1000,10 @@
     },
     {
       "name": "set_relayer",
+      "docs": [
+        "The program's upgrade authority names a new relayer (for example after",
+        "a key is lost or leaked)."
+      ],
       "discriminator": [
         23,
         243,
@@ -966,11 +1016,8 @@
       ],
       "accounts": [
         {
-          "name": "relayer",
-          "signer": true,
-          "relations": [
-            "config"
-          ]
+          "name": "authority",
+          "signer": true
         },
         {
           "name": "config",
@@ -997,6 +1044,13 @@
               }
             ]
           }
+        },
+        {
+          "name": "program",
+          "address": "6wGrPDQSWTPToFXg4fTUTqbbyoQM7J8cojmroqMFoZYk"
+        },
+        {
+          "name": "program_data"
         }
       ],
       "args": [
@@ -1009,8 +1063,9 @@
     {
       "name": "settle_from_pyth",
       "docs": [
-        "Anyone settles a price leg from a fully verified Pyth price update",
-        "published in the window right after the settle time."
+        "Anyone settles a price leg from a fully verified Pyth price update:",
+        "the first one published at or after the settle time (its previous",
+        "update came before it), so the settler can't pick a favourable tick."
       ],
       "discriminator": [
         4,
@@ -1536,6 +1591,21 @@
       "code": 6020,
       "name": "Undercollateralised",
       "msg": "The reserve would not cover every outstanding token"
+    },
+    {
+      "code": 6021,
+      "name": "NotAVault",
+      "msg": "Only a combo-amm vault can buy outcome tokens"
+    },
+    {
+      "code": 6022,
+      "name": "LayoutFrozen",
+      "msg": "The ledger's tag and YES mint can't change once written"
+    },
+    {
+      "code": 6023,
+      "name": "ProposalPending",
+      "msg": "A result is already proposed for this leg"
     }
   ],
   "types": [

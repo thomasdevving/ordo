@@ -9,7 +9,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { AccountRole, isAddress, type Address, type Instruction, type KeyPairSigner } from "@solana/kit";
 import { ATA_PROGRAM_ID, associatedTokenAddress, SYSTEM_PROGRAM_ID, TOKEN_PROGRAM_ID } from "@predictorial/sdk";
-import { log, send, type Connection } from "@predictorial/service-common";
+import { clientIp, log, send, type Connection } from "@predictorial/service-common";
 
 export interface FaucetConfig {
   mint: Address;
@@ -18,6 +18,8 @@ export interface FaucetConfig {
   reserve: bigint;
   solTopUp: bigint;
   dailyCap: number;
+  /** The operator key also posts results and runs the keeper; keep this much SOL for that. */
+  solFloor: bigint;
 }
 
 export const DEFAULT_FAUCET: Omit<FaucetConfig, "mint"> = {
@@ -25,6 +27,7 @@ export const DEFAULT_FAUCET: Omit<FaucetConfig, "mint"> = {
   reserve: 50_000_000_000n,
   solTopUp: 10_000_000n,
   dailyCap: 300,
+  solFloor: 2_000_000_000n,
 };
 
 const DAY = 24 * 3600 * 1000;
@@ -100,17 +103,25 @@ export class Limits {
     return null;
   }
 
-  record(wallet: string, ip: string, now = Date.now()) {
+  /** Records a claim; returns its time so a failed send can undo exactly this one. */
+  record(wallet: string, ip: string, now = Date.now()): number {
     this.wallets.set(wallet, now);
     this.ips.set(ip, [...(this.ips.get(ip) ?? []).filter((t) => now - t < DAY), now]);
     this.today = [...this.today.filter((t) => now - t < DAY), now];
+    // Drop addresses whose day is over so the maps don't grow forever.
+    for (const [k, t] of this.wallets) if (now - t >= DAY) this.wallets.delete(k);
+    for (const [k, ts] of this.ips) if (ts.every((t) => now - t >= DAY)) this.ips.delete(k);
+    return now;
   }
 
   /** Undo a claim that failed to send, so the wallet can try again. */
-  forget(wallet: string, ip: string) {
-    this.wallets.delete(wallet);
-    this.ips.set(ip, (this.ips.get(ip) ?? []).slice(0, -1));
-    this.today = this.today.slice(0, -1);
+  forget(wallet: string, ip: string, at: number) {
+    if (this.wallets.get(wallet) === at) this.wallets.delete(wallet);
+    const ips = this.ips.get(ip) ?? [];
+    const i = ips.lastIndexOf(at);
+    if (i >= 0) this.ips.set(ip, [...ips.slice(0, i), ...ips.slice(i + 1)]);
+    const j = this.today.lastIndexOf(at);
+    if (j >= 0) this.today = [...this.today.slice(0, j), ...this.today.slice(j + 1)];
   }
 }
 
@@ -144,7 +155,11 @@ export function startFaucet(conn: Connection, operator: KeyPairSigner, cfg: Fauc
     if (stash - cfg.amount < cfg.reserve) throw new Error("The faucet is out of test USDC for now. Try again later.");
     const instructions: Instruction[] = [createAtaIdempotent(operator, dest, owner, cfg.mint), transferChecked(source, cfg.mint, dest, operator, cfg.amount)];
     const sol = (await conn.rpc.getBalance(owner, { commitment: "confirmed" }).send()).value;
-    if (sol < cfg.solTopUp / 2n) instructions.push(transferSol(operator, owner, cfg.solTopUp));
+    if (sol < cfg.solTopUp / 2n) {
+      const ours = (await conn.rpc.getBalance(operator.address, { commitment: "confirmed" }).send()).value;
+      if (ours - cfg.solTopUp < cfg.solFloor) throw new Error("The faucet is low on devnet SOL for now. Try again later.");
+      instructions.push(transferSol(operator, owner, cfg.solTopUp));
+    }
     return send(conn, operator, instructions);
   };
 
@@ -152,7 +167,7 @@ export function startFaucet(conn: Connection, operator: KeyPairSigner, cfg: Fauc
     if (req.method === "OPTIONS") return json(res, 204, {});
     if (req.method === "GET" && req.url === "/health") return json(res, 200, { ok: true });
     if (req.method !== "POST" || req.url !== "/faucet") return json(res, 404, { error: "Not found." });
-    const ip = String(req.headers["x-forwarded-for"] ?? req.socket.remoteAddress ?? "").split(",")[0].trim();
+    const ip = clientIp(req);
     let address = "";
     try {
       address = String((JSON.parse(await readBody(req)) as { address?: unknown }).address ?? "");
@@ -162,7 +177,7 @@ export function startFaucet(conn: Connection, operator: KeyPairSigner, cfg: Fauc
     if (!isAddress(address)) return json(res, 400, { error: "That isn't a Solana address." });
     const refused = limits.check(address, ip);
     if (refused) return json(res, 429, { error: refused });
-    limits.record(address, ip);
+    const at = limits.record(address, ip);
     // One claim at a time: they share the stash account and the operator's fee balance.
     const run = busy.then(() => claim(address as Address));
     busy = run.then(
@@ -174,7 +189,7 @@ export function startFaucet(conn: Connection, operator: KeyPairSigner, cfg: Fauc
       log("faucet", "sent", { to: address, signature });
       return json(res, 200, { signature, message: `Sent ${(Number(cfg.amount) / 1e6).toLocaleString("en-US")} test USDC. It shows up in a few seconds.` });
     } catch (e) {
-      limits.forget(address, ip);
+      limits.forget(address, ip, at);
       log("faucet", "failed", { to: address, error: String(e).slice(0, 300) });
       const msg = e instanceof Error && e.message.startsWith("The faucet") ? e.message : "The faucet couldn't send right now. Try again in a minute.";
       return json(res, 503, { error: msg });

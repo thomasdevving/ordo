@@ -417,3 +417,21 @@ pub struct HedgeBook {
     pub redeemed: u64,
     pub bump: u8,
 }
+
+impl HedgeBook {
+    pub fn is_empty(&self) -> bool {
+        self.yes.iter().chain(self.no.iter()).all(|t| *t == 0)
+    }
+
+    /// Whether the hedge book at `info` (the cluster's PDA, passed unchecked)
+    /// holds no tokens. A book that was never created holds none.
+    pub fn holds_nothing(info: &AccountInfo) -> Result<bool> {
+        if info.data_is_empty() {
+            return Ok(true);
+        }
+        require_keys_eq!(*info.owner, crate::ID, AmmError::HedgesOutstanding);
+        let data = info.try_borrow_data()?;
+        let book = HedgeBook::try_deserialize(&mut &data[..]).map_err(|_| AmmError::HedgesOutstanding)?;
+        Ok(book.is_empty())
+    }
+}

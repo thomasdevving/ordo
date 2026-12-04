@@ -155,3 +155,54 @@ export async function settleMirror(conn: Connection, relayer: KeyPairSigner, sou
   await send(conn, relayer, [await mirror.finalizeResult(source, p.proposer)]);
   return "finalized";
 }
+
+/**
+ * The caller's IP for rate limits. Railway's edge sets X-Real-IP itself; a
+ * client-supplied X-Forwarded-For can't be trusted, so only its last hop (the
+ * one our proxy added) counts, and the socket address is the fallback.
+ */
+export function clientIp(req: { headers: Record<string, string | string[] | undefined>; socket: { remoteAddress?: string } }): string {
+  const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[v.length - 1] : v)?.trim() || undefined;
+  const real = one(req.headers["x-real-ip"]);
+  if (real) return real.slice(0, 64);
+  const hops = one(req.headers["x-forwarded-for"])?.split(",");
+  const last = hops?.[hops.length - 1]?.trim();
+  return (last || req.socket.remoteAddress || "unknown").slice(0, 64);
+}
+
+/**
+ * Sliding-window limit per key with bounded memory: at most `limit` hits per
+ * `windowMs`, and never more than `maxKeys` keys held (the oldest go first).
+ */
+export class RateLimiter {
+  private hits = new Map<string, number[]>();
+  constructor(
+    readonly limit: number,
+    readonly windowMs = 60_000,
+    readonly maxKeys = 10_000,
+  ) {}
+
+  /** Records a hit; true when the key is over its limit. */
+  hit(key: string, now = Date.now()): boolean {
+    const list = (this.hits.get(key) ?? []).filter((t) => now - t < this.windowMs);
+    list.push(now);
+    this.hits.delete(key); // re-insert so Map order is least recently used first
+    this.hits.set(key, list);
+    while (this.hits.size > this.maxKeys) this.hits.delete(this.hits.keys().next().value!);
+    return list.length > this.limit;
+  }
+
+  get size(): number {
+    return this.hits.size;
+  }
+}
+
+/** Reads a request body, refusing anything over `limit` bytes. */
+export async function readBody(req: AsyncIterable<Buffer | string>, limit = 4096): Promise<string> {
+  let body = "";
+  for await (const chunk of req) {
+    body += chunk;
+    if (body.length > limit) throw new Error("body too large");
+  }
+  return body;
+}

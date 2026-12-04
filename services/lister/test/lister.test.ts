@@ -132,10 +132,10 @@ describe("faucet", () => {
     const l = new Limits(10, 3);
     const t = 1_800_000_000_000;
     expect(l.check("w1", "ip", t)).toBeNull();
-    l.record("w1", "ip", t);
+    const at = l.record("w1", "ip", t);
     expect(l.check("w1", "ip", t + 1000)).toMatch(/already got test USDC/);
     expect(l.check("w1", "ip", t + 25 * 3600_000)).toBeNull();
-    l.forget("w1", "ip");
+    l.forget("w1", "ip", at);
     expect(l.check("w1", "ip", t + 1000)).toBeNull();
   });
 

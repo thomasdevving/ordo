@@ -39,17 +39,31 @@ export interface VaultHedge extends HedgePlan {
   spread: number;
 }
 
-/** The hedge to place on a cluster given each leg's Kalshi mid (null: no usable price). */
+/**
+ * The program refuses cover that costs more than the pool's own price for that
+ * side plus 5¢. Stay a little inside that so rounding never trips it.
+ */
+export const POOL_PRICE_MARGIN = 0.045;
+
+/**
+ * The hedge to place on a cluster given each leg's Kalshi mid (null: no usable
+ * price) and the pool's own YES price for each leg.
+ */
 export function planVaultHedge(
   c: Pick<Cluster, "liability" | "valid" | "numStates" | "numLegs" | "cash">,
   mids: (number | null)[],
+  poolYes: number[],
   o: { spread: number; triggerBps: number; maxSpend: bigint; cashShareBps: number; minSpend: bigint } = HEDGE_DEFAULTS,
 ): VaultHedge | null {
   const share = (c.cash * BigInt(o.cashShareBps)) / 10_000n;
   const maxSpend = share < o.maxSpend ? share : o.maxSpend;
   const asks = (leg: number, side: Side) => {
     const mid = mids[leg];
-    return mid === null || mid === undefined ? null : exchangeAsk({ yesPrice: yesPpm(mid), spread: o.spread }, side);
+    const pool = poolYes[leg];
+    if (mid === null || mid === undefined || pool === undefined || !Number.isFinite(pool)) return null;
+    const ask = exchangeAsk({ yesPrice: yesPpm(mid), spread: o.spread }, side);
+    const poolSide = side === "yes" ? pool : 1 - pool;
+    return Number(ask) / 1_000_000 > poolSide + POOL_PRICE_MARGIN ? null : ask;
   };
   const plan = planHedge(c, asks, { triggerBps: o.triggerBps, maxSpend, minSpend: o.minSpend });
   return plan ? { ...plan, yesPrice: yesPpm(mids[plan.leg]!), spread: o.spread } : null;

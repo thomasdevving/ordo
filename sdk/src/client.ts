@@ -30,9 +30,12 @@ const addrEnc = getAddressEncoder();
 
 // Reads use "confirmed" so state shows up right after a confirmed transaction;
 // the RPC default ("finalized") lags by about 13 seconds.
-export async function fetchRaw(rpc: Rpc, address: Address): Promise<Uint8Array | null> {
+// With `owner`, an account owned by any other program reads as missing, so a
+// look-alike account from another program can't pass for one of ours.
+export async function fetchRaw(rpc: Rpc, address: Address, owner?: Address): Promise<Uint8Array | null> {
   const { value } = await rpc.getAccountInfo(address, { encoding: "base64", commitment: "confirmed" }).send();
-  return value ? b64(value.data[0]) : null;
+  if (!value || (owner && value.owner !== owner)) return null;
+  return b64(value.data[0]);
 }
 
 /** Several accounts in one request (getMultipleAccounts takes up to 100). */
@@ -51,7 +54,7 @@ export async function fetchConfig(rpc: Rpc): Promise<Config | null> {
 }
 
 export async function fetchCluster(rpc: Rpc, address: Address): Promise<Cluster | null> {
-  const d = await fetchRaw(rpc, address);
+  const d = await fetchRaw(rpc, address, PROGRAM_ID);
   return d ? decodeCluster(d) : null;
 }
 
@@ -72,7 +75,7 @@ export async function fetchLeg(rpc: Rpc, ledger: Address): Promise<Leg | null> {
 }
 
 export async function fetchLegByAddress(rpc: Rpc, leg: Address): Promise<Leg | null> {
-  const d = await fetchRaw(rpc, leg);
+  const d = await fetchRaw(rpc, leg, PROGRAM_ID);
   return d ? decodeLeg(d) : null;
 }
 

@@ -177,7 +177,7 @@ fn dump_live_fixture() {
         .concat(),
         data: combo_amm::instruction::CloseCluster {}.data(),
     };
-    let mut resolve_accounts = combo_amm::accounts::ResolveCluster { event_authority: event_authority(), program: combo_amm::ID, config: env.config, cluster: c.key }
+    let mut resolve_accounts = combo_amm::accounts::ResolveCluster { event_authority: event_authority(), program: combo_amm::ID, config: env.config, cluster: c.key, book: common::hedge_book(&c.key) }
         .to_account_metas(None);
     for &l in &c.legs {
         resolve_accounts.push(anchor_lang::solana_program::instruction::AccountMeta::new_readonly(env.legs[l].leg, false));

@@ -172,7 +172,7 @@ fn layout_change_voids_but_wrong_account_errors() {
 
     // Passing a different ledger is rejected outright.
     let mut accounts = anchor_lang::ToAccountMetas::to_account_metas(
-        &combo_amm::accounts::ResolveCluster { event_authority: common::event_authority(), program: combo_amm::ID, config: env.config, cluster: c.key },
+        &combo_amm::accounts::ResolveCluster { event_authority: common::event_authority(), program: combo_amm::ID, config: env.config, cluster: c.key, book: common::hedge_book(&c.key) },
         None,
     );
     let fake = Pubkey::new_unique();
@@ -203,9 +203,11 @@ fn unresolved_cluster_voids_after_grace() {
     let set = OutcomeSet::from_states(&[0]);
     env.buy(&c, &t, &ta, set, 20 * USDC).unwrap();
     env.warp(START + 48 * HOUR + 13 * 24 * HOUR);
-    expect_err(env.void(&c), "TooEarly");
+    expect_err(env.resolve(&c), "NotResolved");
     env.warp(START + 48 * HOUR + 14 * 24 * HOUR);
-    env.void(&c).unwrap();
+    // An opened pool only voids through resolve, which reads the ledgers first.
+    expect_err(env.void(&c), "WrongStatus");
+    env.resolve(&c).unwrap();
     assert_eq!(env.cluster(&c.key).void_reason, void_reason::TIMEOUT);
     env.claim(&c, &t, &ta, set).unwrap();
     env.withdraw_lp(&c, &lp, &lp_ta).unwrap();

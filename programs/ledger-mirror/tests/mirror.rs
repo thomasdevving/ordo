@@ -161,7 +161,7 @@ impl Env {
         self.svm.airdrop(&anyone.pubkey(), 1_000_000_000).unwrap();
         let ix = Instruction {
             program_id: ledger_mirror::ID,
-            accounts: ledger_mirror::accounts::FinalizeResult { proposer: self.relayer.pubkey(), proposal: proposal(&source), mirror: mirror(&source) }
+            accounts: ledger_mirror::accounts::FinalizeResult { proposer: self.relayer.pubkey(), proposal: proposal(&source), mirror: mirror(&source), oracle: oracle(&source) }
                 .to_account_metas(None),
             data: ledger_mirror::instruction::FinalizeResult { source }.data(),
         };
@@ -176,6 +176,7 @@ impl Env {
                 config: config(),
                 mirror: mirror(&source),
                 oracle: oracle(&source),
+                proposal: proposal(&source),
                 system_program: system_program::ID,
             }
             .to_account_metas(None),
@@ -195,6 +196,12 @@ impl Env {
     }
 
     fn price_update(&mut self, owner: Pubkey, full: bool, feed: [u8; 32], price: i64, conf: u64, publish_time: i64) -> Pubkey {
+        self.price_update_after(owner, full, feed, price, conf, publish_time, 0)
+    }
+
+    /// A price update whose previous update for the feed was published at `prev`.
+    #[allow(clippy::too_many_arguments)]
+    fn price_update_after(&mut self, owner: Pubkey, full: bool, feed: [u8; 32], price: i64, conf: u64, publish_time: i64, prev: i64) -> Pubkey {
         let mut d = pyth::PRICE_UPDATE_DISC.to_vec();
         d.extend_from_slice(&[7u8; 32]);
         if full {
@@ -207,10 +214,32 @@ impl Env {
         d.extend_from_slice(&conf.to_le_bytes());
         d.extend_from_slice(&(-8i32).to_le_bytes());
         d.extend_from_slice(&publish_time.to_le_bytes());
-        d.extend_from_slice(&[0u8; 32]);
+        d.extend_from_slice(&prev.to_le_bytes());
+        d.extend_from_slice(&[0u8; 24]);
         let key = Pubkey::new_unique();
         self.svm.set_account(key, Account { lamports: 1_000_000_000, data: d, owner, executable: false, rent_epoch: 0 }).unwrap();
         key
+    }
+
+    fn create_for(&mut self, source: Pubkey) -> Result<(), String> {
+        let ix = Instruction {
+            program_id: ledger_mirror::ID,
+            accounts: ledger_mirror::accounts::CreateMirror { relayer: self.relayer.pubkey(), config: config(), mirror: mirror(&source), system_program: system_program::ID }
+                .to_account_metas(None),
+            data: ledger_mirror::instruction::CreateMirror { source }.data(),
+        };
+        let r = self.relayer();
+        self.send(&[ix], &[&r])
+    }
+
+    fn set_relayer(&mut self, who: &Keypair, relayer: Pubkey) -> Result<(), String> {
+        let ix = Instruction {
+            program_id: ledger_mirror::ID,
+            accounts: ledger_mirror::accounts::SetRelayer { authority: who.pubkey(), config: config(), program: ledger_mirror::ID, program_data: self.program_data }
+                .to_account_metas(None),
+            data: ledger_mirror::instruction::SetRelayer { relayer }.data(),
+        };
+        self.send(&[ix], &[who])
     }
 
     fn data(&self, source: &Pubkey) -> Vec<u8> {
@@ -334,4 +363,83 @@ fn price_below_the_strike_settles_no() {
     let at_strike = env.price_update(pyth::RECEIVER_PROGRAM, true, FEED, 9_999_000_000, 1_000_000, settle + 5);
     env.settle_pyth(s, at_strike).unwrap();
     assert_eq!(env.data(&s)[RESULT_OFFSET], b'N', "above means strictly above");
+}
+
+#[test]
+fn the_layout_the_amm_checks_is_write_once() {
+    let mut env = Env::new();
+    let s = env.create();
+    let mint = Pubkey::new_unique();
+    env.write(s, 0, 16u64.to_le_bytes().to_vec()).unwrap();
+    env.write(s, 488, mint.to_bytes().to_vec()).unwrap();
+    // Rewriting the same bytes is fine; changing them would void every pool on the leg.
+    env.write(s, 0, 16u64.to_le_bytes().to_vec()).unwrap();
+    for (offset, bytes) in [(0u16, vec![0u8; 8]), (3, vec![1]), (488, vec![0u8; 32]), (500, vec![9])] {
+        let err = env.write(s, offset, bytes).unwrap_err();
+        assert!(err.contains("LayoutFrozen"), "{err}");
+    }
+    // Other bytes still copy over.
+    env.write(s, 200, vec![7u8; 32]).unwrap();
+}
+
+#[test]
+fn a_prefunded_mirror_address_can_still_be_created() {
+    let mut env = Env::new();
+    let source = Pubkey::new_unique();
+    // Anyone can send lamports to the PDA before the relayer creates it.
+    env.svm.set_account(mirror(&source), Account { lamports: 890_880, data: vec![], owner: system_program::ID, executable: false, rent_epoch: 0 }).unwrap();
+    env.create_for(source).unwrap();
+    let acc = env.svm.get_account(&mirror(&source)).unwrap();
+    assert_eq!((acc.owner, acc.data.len()), (ledger_mirror::ID, LEDGER_LEN));
+    env.write(source, 0, 16u64.to_le_bytes().to_vec()).unwrap();
+}
+
+#[test]
+fn only_the_upgrade_authority_replaces_the_relayer() {
+    let mut env = Env::new();
+    let next = Keypair::new();
+    let r = env.relayer();
+    let err = env.set_relayer(&r, next.pubkey()).unwrap_err();
+    assert!(err.contains("Unauthorized"), "{err}");
+    let a = env.authority.insecure_clone();
+    env.set_relayer(&a, next.pubkey()).unwrap();
+    // The old key can no longer write.
+    let s = Pubkey::new_unique();
+    assert!(env.create_for(s).is_err());
+}
+
+#[test]
+fn a_leg_settles_one_way_only() {
+    let mut env = Env::new();
+    let s = env.create();
+    env.propose(s, b'Y').unwrap();
+    let err = env.register_oracle(s, sol_above_100(START + 3600)).unwrap_err();
+    assert!(err.contains("ProposalPending"), "{err}");
+}
+
+#[test]
+fn strikes_must_make_sense() {
+    let mut env = Env::new();
+    let s = env.create();
+    let inverted = OracleArgs { feed_id: FEED, strike_type: strike::BETWEEN, floor: Some(200), cap: Some(100), expo: -2, settle_time: START + 3600 };
+    assert!(env.register_oracle(s, inverted).unwrap_err().contains("BadStrike"));
+    let huge = OracleArgs { expo: 30, ..sol_above_100(START + 3600) };
+    assert!(env.register_oracle(s, huge).unwrap_err().contains("BadStrike"));
+}
+
+#[test]
+fn only_the_first_pyth_update_after_settle_time_counts() {
+    let mut env = Env::new();
+    let s = env.create();
+    let settle = START + 3600;
+    env.register_oracle(s, sol_above_100(settle)).unwrap();
+    env.warp(settle + 20 * 60);
+    let receiver = pyth::RECEIVER_PROGRAM;
+    // An update from later in the window, after the price has moved: refused.
+    let later = env.price_update_after(receiver, true, FEED, 9_000_000_000, 5_000_000, settle + 14 * 60, settle + 14 * 60 - 1);
+    assert!(env.settle_pyth(s, later).unwrap_err().contains("OutsideWindow"));
+    // The update that spans the settle time decides it.
+    let first = env.price_update_after(receiver, true, FEED, 10_050_000_000, 5_000_000, settle + 1, settle - 1);
+    env.settle_pyth(s, first).unwrap();
+    assert_eq!(env.data(&s)[RESULT_OFFSET], b'Y');
 }

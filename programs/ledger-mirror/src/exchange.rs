@@ -9,6 +9,12 @@
 //! The exchange is fully collateralised: every sale must leave the reserve
 //! able to pay the larger of all YES or all NO tokens outstanding, so its
 //! tokens are always worth what they claim. The relayer funds the reserve.
+//!
+//! Only combo-amm vaults can buy, through its `hedge` instruction: the buyer
+//! must be a combo-amm Cluster account, which can only sign through that
+//! program. Nobody else can buy tokens on a result that is already public
+//! (during a challenge window, or after a price leg's settle time) and drain
+//! the reserve's spare collateral.
 
 use anchor_lang::prelude::*;
 use anchor_spl::token_interface::{self, Burn, Mint, MintTo, TokenAccount, TokenInterface, TransferChecked};
@@ -26,6 +32,18 @@ pub const ONE: u64 = 1_000_000;
 pub const MIN_PRICE: u64 = 10_000;
 pub const MAX_PRICE: u64 = 990_000;
 pub const MAX_SPREAD: u32 = 100_000;
+
+/// The combo-amm program; its Cluster accounts are the only buyers.
+pub const COMBO_AMM: Pubkey = pubkey!("3mM5F89kY5tUsziz8gDmAro3JVPH6e1UA1xSdkxMBpPD");
+/// sha256("account:Cluster")[..8]
+pub const CLUSTER_DISC: [u8; 8] = [236, 225, 118, 228, 173, 106, 18, 60];
+
+/// Whether `info` is a combo-amm Cluster. Only combo-amm writes that
+/// discriminator, and only into accounts it creates at its own PDAs, so such
+/// an account can sign only through combo-amm.
+pub fn is_cluster(info: &AccountInfo) -> bool {
+    info.owner == &COMBO_AMM && info.try_borrow_data().map(|d| d.len() > 8 && d[..8] == CLUSTER_DISC).unwrap_or(false)
+}
 
 pub mod side {
     pub const NO: u8 = 0;
@@ -79,8 +97,8 @@ pub fn payout_per_token(ledger: &[u8], s: u8) -> Option<u64> {
 }
 
 /// Tokens bought for `usdc_in` at `price` (both 6 decimals).
-pub fn tokens_for(usdc_in: u64, price: u64) -> u64 {
-    (usdc_in as u128 * ONE as u128 / price as u128) as u64
+pub fn tokens_for(usdc_in: u64, price: u64) -> Option<u64> {
+    u64::try_from(usdc_in as u128 * ONE as u128 / price as u128).ok()
 }
 
 pub fn open_exchange(ctx: Context<OpenExchange>, spread: u32, max_stale: u32) -> Result<()> {
@@ -143,13 +161,14 @@ pub fn buy_outcome(ctx: Context<BuyOutcome>, s: u8, usdc_in: u64, min_out: u64) 
     require!(s == side::YES || s == side::NO, MirrorError::BadSide);
     let now = Clock::get()?.unix_timestamp;
     let a = &ctx.accounts;
+    require!(is_cluster(&a.buyer.to_account_info()), MirrorError::NotAVault);
     require!(payout_per_token(&a.ledger.try_borrow_data()?, s).is_none(), MirrorError::AlreadySettled);
     let m = &a.market;
     require!(m.quoted_at > 0 && now - m.quoted_at <= m.max_stale as i64, MirrorError::StaleQuote);
     let want_mint = if s == side::YES { m.yes_mint } else { m.no_mint };
     require_keys_eq!(a.outcome_mint.key(), want_mint, MirrorError::BadSide);
     let price = m.ask(s);
-    let out = tokens_for(usdc_in, price);
+    let out = tokens_for(usdc_in, price).ok_or(MirrorError::Undercollateralised)?;
     require!(out > 0 && out >= min_out, MirrorError::Slippage);
 
     token_interface::transfer_checked(
@@ -379,7 +398,7 @@ mod tests {
         assert_eq!(m.ask(side::YES), 635_000);
         assert_eq!(m.ask(side::NO), 395_000);
         assert_eq!(m.obligation(), 50);
-        assert_eq!(tokens_for(635_000, 635_000), ONE);
+        assert_eq!(tokens_for(635_000, 635_000), Some(ONE));
         let edge = ExchangeMarket { yes_price: 999_000, ..m };
         assert_eq!(edge.ask(side::YES), MAX_PRICE);
         assert_eq!(edge.ask(side::NO), 16_000);
