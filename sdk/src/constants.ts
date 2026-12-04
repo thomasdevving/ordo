@@ -29,7 +29,14 @@ export const SEEDS = {
   vault: "vault",
   lp: "lp",
   position: "pos",
+  live: "live",
 } as const;
+
+/** In-play limits, as enforced by set_live. */
+export const MAX_LIVE_SECONDS = 6 * 60 * 60;
+export const MAX_LIVE_FEE_BPS = 1000;
+export const MIN_STALE_SECONDS = 5;
+export const MAX_STALE_SECONDS = 120;
 
 export const ClusterStatus = {
   Funding: 0,

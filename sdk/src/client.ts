@@ -5,18 +5,20 @@ import {
   decodeCluster,
   decodeConfig,
   decodeLeg,
+  decodeLiveMarket,
   decodeLpPosition,
   decodePosition,
   POSITION_OWNER_OFFSET,
   type Cluster,
   type Config,
   type Leg,
+  type LiveMarket,
   type LpPosition,
   type Position,
 } from "./accounts";
 import { PROGRAM_ID } from "./constants";
 import { parseLedger, type LedgerView } from "./ledger";
-import { configAddress, legAddress } from "./pda";
+import { configAddress, legAddress, liveAddress } from "./pda";
 
 export type Rpc = ReturnType<typeof createSolanaRpc>;
 
@@ -49,6 +51,17 @@ export async function fetchConfig(rpc: Rpc): Promise<Config | null> {
 export async function fetchCluster(rpc: Rpc, address: Address): Promise<Cluster | null> {
   const d = await fetchRaw(rpc, address);
   return d ? decodeCluster(d) : null;
+}
+
+/** The cluster's in-play account, or null if it never went live. */
+export async function fetchLiveMarket(rpc: Rpc, cluster: Address): Promise<LiveMarket | null> {
+  const d = await fetchRaw(rpc, await liveAddress(cluster));
+  return d ? decodeLiveMarket(d) : null;
+}
+
+export async function fetchAllLiveMarkets(rpc: Rpc): Promise<{ address: Address; live: LiveMarket }[]> {
+  const rows = await programAccounts(rpc, "LiveMarket");
+  return rows.map((r) => ({ address: r.address, live: decodeLiveMarket(r.data) }));
 }
 
 export async function fetchLeg(rpc: Rpc, ledger: Address): Promise<Leg | null> {

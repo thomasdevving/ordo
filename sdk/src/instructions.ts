@@ -3,7 +3,7 @@ import { tickerBytes, Writer } from "./bytes";
 import { DEFAULT_PARAMS, EVENT_AUTHORITY, PROGRAM_ID, SYSTEM_PROGRAM_ID, TOKEN_PROGRAM_ID, type ClusterParams } from "./constants";
 import idl from "./idl/combo_amm.json";
 import { OutcomeSet } from "./outcome";
-import { clusterAddress, configAddress, legAddress, lpAddress, positionAddress, programDataAddress, vaultAddress } from "./pda";
+import { clusterAddress, configAddress, legAddress, liveAddress, lpAddress, positionAddress, programDataAddress, vaultAddress } from "./pda";
 
 const DISC: Record<string, number[]> = Object.fromEntries(idl.instructions.map((i) => [i.name, i.discriminator]));
 
@@ -123,17 +123,42 @@ export async function createCluster(a: {
   );
 }
 
-export function updateBase(a: { authority: SignerLike; cluster: Address; offset: number; values: bigint[] }): Instruction {
-  return ix("update_base", [signer(a.authority, false), w(a.cluster), ...ev], (wr) => wr.u16(a.offset).vecU64(a.values));
+/**
+ * Live clusters take their live account after the named accounts. Pass the
+ * address from `liveAddress(cluster)` whenever `cluster.live` is set.
+ */
+const liveMeta = (live: Address | undefined, writable = false): Meta[] => (live ? [writable ? w(live) : r(live)] : []);
+
+export function updateBase(a: { authority: SignerLike; cluster: Address; offset: number; values: bigint[]; live?: Address }): Instruction {
+  return ix("update_base", [signer(a.authority, false), w(a.cluster), ...ev, ...liveMeta(a.live, true)], (wr) => wr.u16(a.offset).vecU64(a.values));
 }
 
 /** Split a full base vector into update_base calls of at most `chunk` entries. */
-export function updateBaseChunks(a: { authority: SignerLike; cluster: Address; values: bigint[]; from?: number; chunk?: number }): Instruction[] {
+export function updateBaseChunks(a: { authority: SignerLike; cluster: Address; values: bigint[]; from?: number; chunk?: number; live?: Address }): Instruction[] {
   const chunk = a.chunk ?? 64;
   const out: Instruction[] = [];
   for (let off = a.from ?? 0; off < a.values.length; off += chunk)
-    out.push(updateBase({ authority: a.authority, cluster: a.cluster, offset: off, values: a.values.slice(off, off + chunk) }));
+    out.push(updateBase({ authority: a.authority, cluster: a.cluster, offset: off, values: a.values.slice(off, off + chunk), live: a.live }));
   return out;
+}
+
+/**
+ * Keeper only: turn in-play trading on (before close), refresh the price
+ * stamp, pause or resume, or end the window by setting liveUntil to now.
+ */
+export async function setLive(a: {
+  keeper: SignerLike;
+  cluster: Address;
+  liveUntil: number;
+  suspended: boolean;
+  liveFeeBps: number;
+  maxStale: number;
+}): Promise<Instruction> {
+  return ix(
+    "set_live",
+    [signer(a.keeper), w(a.cluster), w(await liveAddress(a.cluster)), r(SYSTEM_PROGRAM_ID), ...ev],
+    (wr) => wr.i64(BigInt(a.liveUntil)).bool(a.suspended).u16(a.liveFeeBps).u32(a.maxStale),
+  );
 }
 
 export async function depositLiquidity(a: {
@@ -180,8 +205,11 @@ export async function trade(a: {
   mint: Address;
   integratorToken?: Address;
   tokenProgram?: Address;
+  /** True when the cluster has gone live; appends its live account. */
+  live?: boolean;
 }): Promise<Instruction> {
   const trader = addr(a.trader);
+  const live = a.live ? await liveAddress(a.cluster) : undefined;
   return ix(
     "trade",
     [
@@ -198,6 +226,7 @@ export async function trade(a: {
       r(a.tokenProgram ?? TOKEN_PROGRAM_ID),
       r(SYSTEM_PROGRAM_ID),
       ...ev,
+      ...liveMeta(live),
     ],
     (wr) => {
       a.set.words.forEach((x) => wr.u64(x));
@@ -206,13 +235,15 @@ export async function trade(a: {
   );
 }
 
-export function closeCluster(cluster: Address): Instruction {
-  return ix("close_cluster", [w(cluster), ...ev]);
+/** `live`: the cluster's live address when it has gone live. */
+export function closeCluster(cluster: Address, live?: Address): Instruction {
+  return ix("close_cluster", [w(cluster), ...ev, ...liveMeta(live)]);
 }
 
-export async function resolveCluster(a: { cluster: Address; legLedgers: Address[] }): Promise<Instruction> {
+export async function resolveCluster(a: { cluster: Address; legLedgers: Address[]; live?: boolean }): Promise<Instruction> {
   const rest: Meta[] = [];
   for (const ledger of a.legLedgers) rest.push(r(await legAddress(ledger)), r(ledger));
+  if (a.live) rest.push(r(await liveAddress(a.cluster)));
   return ix("resolve_cluster", [r(await configAddress()), w(a.cluster), ...ev, ...rest]);
 }
 

@@ -3,7 +3,7 @@
  * integer and matches the program exactly; LMSR costs agree with the program
  * to well under a cent, and the program's result is what settles.
  */
-import type { Cluster } from "./accounts";
+import { tradingEnd, type Cluster, type LiveMarket } from "./accounts";
 import type { ClusterParams } from "./constants";
 import { OutcomeSet } from "./outcome";
 
@@ -114,6 +114,8 @@ export interface QuoteRequest {
   hasIntegrator?: boolean;
   /** Shares already held in this outcome set (needed for sells). */
   held?: bigint;
+  /** The cluster's live account, when it has gone live. */
+  live?: LiveMarket | null;
 }
 
 export interface Quote {
@@ -139,7 +141,17 @@ export interface Quote {
 
 /** Replicates the program's trade fill so the UI can quote before signing. */
 export function quoteTrade(cluster: Cluster, req: QuoteRequest): Quote {
-  const p = cluster.params;
+  const live = cluster.live ? req.live : null;
+  const inPlay = !!live && req.now >= cluster.closeTime;
+  // In play, the live fee sits on top of the base fee (and lifts the cap with it).
+  const p =
+    inPlay && live
+      ? {
+          ...cluster.params,
+          baseFeeBps: Math.min(10_000, cluster.params.baseFeeBps + live.liveFeeBps),
+          feeCapBps: Math.min(10_000, cluster.params.feeCapBps + live.liveFeeBps),
+        }
+      : cluster.params;
   const b = liquidityAt(cluster.b0, cluster.openTime, cluster.closeTime, req.now, p.betaMinBps);
   const bBig = BigInt(Math.floor(b));
   const prices = statePrices(cluster.base, cluster.lean, cluster.valid);
@@ -172,7 +184,10 @@ export function quoteTrade(cluster: Cluster, req: QuoteRequest): Quote {
   const validSet = cluster.valid;
   if (req.set.isEmpty() || !req.set.andNot(validSet).isEmpty() || validSet.andNot(req.set).isEmpty())
     return fail("outcome set must contain a valid state and leave one out");
-  if (cluster.status !== 1 || req.now >= cluster.closeTime) return fail("trading is closed");
+  if (cluster.live && !req.live) return fail("live state not loaded");
+  if (cluster.status !== 1 || req.now >= tradingEnd(cluster, live)) return fail("trading is closed");
+  if (live?.suspended) return fail("betting is paused while the price catches up");
+  if (inPlay && live && req.now - live.freshAt > live.maxStale) return fail("waiting for a fresh in-play price");
 
   const vaultBps = req.vaultFeeBps ?? 8000;
   const integBps = req.integratorShareBps ?? 5000;

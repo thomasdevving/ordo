@@ -548,6 +548,71 @@
       ]
     },
     {
+      "name": "set_live",
+      "discriminator": [
+        103,
+        63,
+        233,
+        59,
+        197,
+        174,
+        47,
+        171
+      ],
+      "accounts": [
+        {
+          "name": "keeper",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "cluster",
+          "writable": true
+        },
+        {
+          "name": "live",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  105,
+                  118,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "cluster"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "SetLiveArgs"
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "trade",
       "discriminator": [
         178,
@@ -800,6 +865,19 @@
       ]
     },
     {
+      "name": "LiveMarket",
+      "discriminator": [
+        11,
+        135,
+        34,
+        116,
+        74,
+        53,
+        127,
+        156
+      ]
+    },
+    {
       "name": "LpPosition",
       "discriminator": [
         105,
@@ -958,6 +1036,19 @@
       ]
     },
     {
+      "name": "LiveUpdated",
+      "discriminator": [
+        183,
+        144,
+        42,
+        119,
+        200,
+        42,
+        200,
+        134
+      ]
+    },
+    {
       "name": "Traded",
       "discriminator": [
         225,
@@ -1091,6 +1182,26 @@
       "code": 6023,
       "name": "NoLiquidity",
       "msg": "Vault has no liquidity"
+    },
+    {
+      "code": 6024,
+      "name": "LiveSuspended",
+      "msg": "In-play trading is paused while the price catches up"
+    },
+    {
+      "code": 6025,
+      "name": "PriceStale",
+      "msg": "In-play price is out of date"
+    },
+    {
+      "code": 6026,
+      "name": "LiveAccountMissing",
+      "msg": "Live cluster needs its live account"
+    },
+    {
+      "code": 6027,
+      "name": "LiveWindowInvalid",
+      "msg": "In-play window is out of range"
     }
   ],
   "types": [
@@ -1396,13 +1507,12 @@
             "type": "u8"
           },
           {
-            "name": "_padding",
-            "type": {
-              "array": [
-                "u8",
-                1
-              ]
-            }
+            "name": "live",
+            "docs": [
+              "1 once the keeper has turned on in-play trading; from then on every",
+              "trade, base update, close and resolve must pass the LiveMarket account."
+            ],
+            "type": "u8"
           }
         ]
       }
@@ -1771,6 +1881,93 @@
       }
     },
     {
+      "name": "LiveMarket",
+      "docs": [
+        "In-play state for one cluster, PDA [\"live\", cluster]. Kept apart from the",
+        "zero-copy cluster so its layout stays fixed."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "cluster",
+            "type": "pubkey"
+          },
+          {
+            "name": "live_until",
+            "docs": [
+              "Trading may continue past close_time until this time."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "fresh_at",
+            "docs": [
+              "When the keeper last posted a price."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "max_stale",
+            "docs": [
+              "In-play trades fail once the last price is older than this."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "live_fee_bps",
+            "docs": [
+              "Added to the base fee for in-play trades."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "suspended",
+            "docs": [
+              "Set by the keeper while the price jumps; blocks all trading."
+            ],
+            "type": "bool"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "LiveUpdated",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "cluster",
+            "type": "pubkey"
+          },
+          {
+            "name": "live_until",
+            "type": "i64"
+          },
+          {
+            "name": "fresh_at",
+            "type": "i64"
+          },
+          {
+            "name": "max_stale",
+            "type": "u32"
+          },
+          {
+            "name": "live_fee_bps",
+            "type": "u16"
+          },
+          {
+            "name": "suspended",
+            "type": "bool"
+          }
+        ]
+      }
+    },
+    {
       "name": "LpPosition",
       "type": {
         "kind": "struct",
@@ -1863,6 +2060,34 @@
           {
             "name": "kickoff",
             "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "SetLiveArgs",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "live_until",
+            "docs": [
+              "End of the in-play window; between close_time and close_time + MAX_LIVE_SECONDS.",
+              "Setting it to close_time (or to now, once past close) ends in-play trading."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "suspended",
+            "type": "bool"
+          },
+          {
+            "name": "live_fee_bps",
+            "type": "u16"
+          },
+          {
+            "name": "max_stale",
+            "type": "u32"
           }
         ]
       }

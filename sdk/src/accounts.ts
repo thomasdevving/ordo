@@ -62,6 +62,7 @@ export const CLUSTER_LAYOUT = {
   params: 6704,
   realizedState: 6728,
   numLegs: 6730,
+  live: 6735,
 } as const;
 
 export interface Cluster {
@@ -97,6 +98,8 @@ export interface Cluster {
   status: ClusterStatus;
   statusName: (typeof STATUS_NAMES)[number];
   voidReason: number;
+  /** In-play trading was turned on; trades and lifecycle calls must pass the live account. */
+  live: boolean;
 }
 
 export function decodeCluster(data: Uint8Array): Cluster {
@@ -138,6 +141,7 @@ export function decodeCluster(data: Uint8Array): Cluster {
   r.u8();
   r.u8();
   const voidReason = r.u8();
+  const live = r.u8() === 1;
   const n = 1 << numLegs;
   return {
     creator,
@@ -185,7 +189,52 @@ export function decodeCluster(data: Uint8Array): Cluster {
     status,
     statusName: STATUS_NAMES[status],
     voidReason,
+    live,
   };
+}
+
+export interface LiveMarket {
+  cluster: Address;
+  /** Trading may continue past closeTime until this unix time. */
+  liveUntil: number;
+  /** When the keeper last posted a price. */
+  freshAt: number;
+  /** In-play trades fail once the price is older than this many seconds. */
+  maxStale: number;
+  liveFeeBps: number;
+  suspended: boolean;
+}
+
+export function decodeLiveMarket(data: Uint8Array): LiveMarket {
+  check(data, "LiveMarket");
+  const r = new Reader(data, 8);
+  return {
+    cluster: r.address(),
+    liveUntil: Number(r.i64()),
+    freshAt: Number(r.i64()),
+    maxStale: r.u32(),
+    liveFeeBps: r.u16(),
+    suspended: r.bool(),
+  };
+}
+
+export type LivePhase = "pre-match" | "in-play" | "paused" | "stale" | "ended";
+
+/**
+ * When trading stops: closeTime, or the end of the in-play window. Clusters
+ * that never went live, or whose live account isn't loaded, stop at closeTime.
+ */
+export function tradingEnd(cluster: Cluster, live: LiveMarket | null | undefined): number {
+  return cluster.live && live ? Math.max(cluster.closeTime, live.liveUntil) : cluster.closeTime;
+}
+
+/** Where a live cluster stands at `now`, mirroring the program's trade checks. */
+export function livePhase(cluster: Cluster, live: LiveMarket | null | undefined, now: number): LivePhase {
+  if (cluster.status !== 1 || now >= tradingEnd(cluster, live)) return "ended";
+  if (live?.suspended) return "paused";
+  if (now < cluster.closeTime) return "pre-match";
+  if (live && now - live.freshAt > live.maxStale) return "stale";
+  return "in-play";
 }
 
 export interface Position {
