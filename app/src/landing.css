@@ -94,6 +94,7 @@
   pointer-events: none;
   transform-origin: 50% 0;
   animation: sway 11s ease-in-out infinite alternate;
+  will-change: rotate;
   background:
     conic-gradient(from 168deg at 22% -12%, transparent 0deg, rgb(201 160 255 / 0.13) 7deg, transparent 16deg),
     conic-gradient(from 176deg at 78% -12%, transparent 0deg, rgb(201 160 255 / 0.13) 9deg, transparent 18deg);
@@ -192,6 +193,10 @@
   perspective-origin: 50% 48%;
 }
 
+/* Three layers, one job each, so nothing fights over a property:
+   .slip-wrap  placement and the pointer tilt (--px/--py are eased in JS every frame);
+   .slip-card  the deal-in and the hover lift, plus a soft shadow that is painted once;
+   .pslip      the slow bob. No filters on the 3D layers: they would repaint every frame. */
 .slip-wrap {
   --x: 0px;
   --y: 0px;
@@ -212,22 +217,45 @@
   scale: var(--s);
   transform: translate3d(calc(var(--px) * var(--d) * -0.4px), calc(var(--py) * var(--d) * -0.4px), var(--z)) rotateY(calc(var(--ry) + var(--px) * 2deg))
     rotateX(calc(var(--rx) - var(--py) * 2deg));
-  filter: drop-shadow(0 30px 30px rgb(5 3 30 / 0.6)) drop-shadow(0 2px 3px rgb(5 3 30 / 0.35));
-  transition:
-    rotate 0.5s var(--ease),
-    scale 0.5s var(--ease),
-    transform 0.9s var(--ease);
-  animation: deal 1.1s calc(0.35s + var(--i) * 0.12s) var(--ease) backwards;
+  transform-style: preserve-3d;
+  will-change: transform;
 }
 
-/* Hovered: a small lift and a slight turn toward you; it keeps its angle. */
+.slip-card {
+  position: relative;
+  isolation: isolate;
+  animation: deal 1.25s calc(0.3s + var(--i) * 0.11s) cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  transition:
+    translate 0.45s var(--ease),
+    scale 0.45s var(--ease);
+}
+
+/* The shadow under the slip: blurred once, then only moved with the card. */
+.slip-card::before {
+  content: "";
+  position: absolute;
+  inset: 22px 14px -16px;
+  z-index: -1;
+  border-radius: 24px;
+  background: rgb(5 3 30 / 0.62);
+  filter: blur(20px);
+  pointer-events: none;
+}
+
+.slip-card:not(:has(.pslip)) {
+  opacity: 0;
+}
+
+/* Hovered: a small lift; the slip keeps its angle. */
+.slip-wrap:hover .slip-card,
+.slip-wrap:focus-within .slip-card {
+  translate: 0 -4px;
+  scale: 1.015;
+}
+
 .slip-wrap:hover,
 .slip-wrap:focus-within {
   z-index: 3;
-  scale: calc(var(--s) * 1.015);
-  transform: translate3d(calc(var(--px) * var(--d) * -0.4px), calc(var(--py) * var(--d) * -0.4px - 4px), var(--z)) rotateY(calc(var(--ry) * 0.88))
-    rotateX(calc(var(--rx) * 0.88));
-  transition-duration: 0.4s;
 }
 
 /* Every slip faces the hook: the edge nearest the headline turns away from you (left of
@@ -243,9 +271,18 @@
   display: none;
 }
 
-/* The back of the pile is further from the light. */
-.s3 {
-  filter: drop-shadow(0 24px 24px rgb(5 3 30 / 0.6)) brightness(0.72) blur(0.6px);
+/* The back of the pile is further from the light: dimmed with a veil, not a filter. */
+.s3 .pslip::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: rgb(9 7 32 / 0.34);
+  pointer-events: none;
+}
+
+.s3 .slip-card::before {
+  opacity: 0.6;
 }
 
 /* Each slip settles onto its own spot out of the dark: same transform functions at both ends,
@@ -253,21 +290,30 @@
 @keyframes deal {
   from {
     opacity: 0;
-    transform: translate3d(0, -40px, -240px) rotateY(var(--ry)) rotateX(calc(var(--rx) + 28deg));
+    transform: translate3d(0, -36px, -220px) rotateX(26deg);
   }
 }
 
-/* Once dealt, each slip breathes on its own clock. */
+/* Once dealt, each slip breathes on its own clock; a real slip fades over its placeholder. */
 .pslip:not(.pslip-ghost) {
-  animation: bob 6.5s calc(var(--i) * -1.7s) ease-in-out infinite alternate;
+  animation:
+    slip-in 0.5s var(--ease) both,
+    bob 7s calc(var(--i) * -1.9s) ease-in-out infinite alternate;
+  will-change: translate;
+}
+
+@keyframes slip-in {
+  from {
+    opacity: 0;
+  }
 }
 
 @keyframes bob {
   from {
-    translate: 0 -5px;
+    translate: 0 -4px;
   }
   to {
-    translate: 0 6px;
+    translate: 0 4px;
   }
 }
 
@@ -289,7 +335,7 @@
 }
 
 .pslip-ghost {
-  min-height: 280px;
+  min-height: 292px;
   background: linear-gradient(90deg, #120e36, #1d1752 50%, #120e36);
   background-size: 200% 100%;
   animation: shimmer 1.4s linear infinite;
@@ -480,11 +526,9 @@
     width: 228px;
     translate: calc(-50% + var(--x)) var(--y);
     transform: rotateY(var(--ry)) rotateX(var(--rx));
-    animation-name: deal-up;
   }
-  .slip-wrap:hover,
-  .slip-wrap:focus-within {
-    transform: rotateY(calc(var(--ry) * 0.88)) rotateX(calc(var(--rx) * 0.88));
+  .slip-card {
+    animation-name: deal-up;
   }
   .s0 { --x: 0px; --y: 0px; --r: -2deg; --ry: 0deg; --rx: 10deg; z-index: 2; }
   .s1 { --x: -128px; --y: 30px; --r: -9deg; --ry: 32deg; --rx: 6deg; }
@@ -499,7 +543,7 @@
 @keyframes deal-up {
   from {
     opacity: 0;
-    transform: rotateY(var(--ry)) rotateX(calc(var(--rx) + 36deg));
+    transform: translate3d(0, 40px, 0) rotateX(32deg);
   }
 }
 
@@ -510,7 +554,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .slip-wrap,
+  .slip-card,
   .pslip:not(.pslip-ghost),
   .stand::before,
   .stand h1 .hl > span,

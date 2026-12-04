@@ -101,7 +101,17 @@ export function Landing({ markets, error, now, onBetCombo }: Props) {
         .slice(0, 8),
     [markets, now],
   );
-  const slipGames = useMemo(() => games.filter((m) => m.legs.length >= 3).slice(0, 6), [games]);
+  // The hero deals its slips once: later refreshes update their prices but never swap a slip
+  // out while someone is looking, unless its game has gone from the list altogether.
+  const dealt = useRef<string[] | null>(null);
+  const slipGames = useMemo(() => {
+    const byAddress = new Map((markets ?? []).map((m) => [m.address, m]));
+    const kept = dealt.current?.map((a) => byAddress.get(a)).filter((m): m is Market => !!m);
+    if (kept && kept.length === dealt.current!.length) return kept;
+    const fresh = games.filter((m) => m.legs.length >= 3).slice(0, 6);
+    if (fresh.length) dealt.current = fresh.map((m) => m.address);
+    return fresh;
+  }, [games, markets]);
   useReveal(root, `${!!markets}:${games.length}`);
 
   return (
@@ -274,7 +284,6 @@ function Poster({
           {loading ? <span className="skeleton wide" /> : <p>New games open about three days before they start. Futures and practice are open any time.</p>}
         </div>
       )}
-
     </section>
   );
 }
@@ -299,37 +308,63 @@ function slipPicks(m: Market, variant: number): Pick[] {
 
 /** The opening: the hook in the floodlight, real combo slips dealt around it at an angle. */
 function Stand({ games, loading, onBet }: { games: Market[]; loading: boolean; onBet: (m: Market, picks: Pick[]) => void }) {
-  const ref = useRef<HTMLElement>(null);
+  const slipsRef = useRef<HTMLDivElement>(null);
 
-  // The slips drift a little against the pointer, front ones more than back ones.
+  // The slips tilt a little toward the pointer. The pointer only sets a target; one rAF loop
+  // eases toward it, frame-rate independent, and stops once it has settled.
   useEffect(() => {
-    const el = ref.current;
-    if (!el || !matchMedia("(pointer: fine)").matches || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const el = slipsRef.current;
+    const stand = el?.parentElement;
+    if (!el || !stand || !matchMedia("(pointer: fine)").matches || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const target = { x: 0, y: 0 };
+    const cur = { x: 0, y: 0 };
     let raf = 0;
+    let last = 0;
+    const step = (t: number) => {
+      const dt = last ? Math.min(64, t - last) : 16;
+      last = t;
+      const k = 1 - Math.exp(-dt / 140);
+      cur.x += (target.x - cur.x) * k;
+      cur.y += (target.y - cur.y) * k;
+      el.style.setProperty("--px", cur.x.toFixed(4));
+      el.style.setProperty("--py", cur.y.toFixed(4));
+      if (Math.abs(target.x - cur.x) + Math.abs(target.y - cur.y) > 0.0005) raf = requestAnimationFrame(step);
+      else raf = last = 0;
+    };
+    const kick = () => {
+      if (!raf) raf = requestAnimationFrame(step);
+    };
+    let rect = stand.getBoundingClientRect();
+    const measure = () => (rect = stand.getBoundingClientRect());
     const move = (e: PointerEvent) => {
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => {
-        const r = el.getBoundingClientRect();
-        el.style.setProperty("--px", ((e.clientX - r.left) / r.width - 0.5).toFixed(3));
-        el.style.setProperty("--py", ((e.clientY - r.top) / r.height - 0.5).toFixed(3));
-      });
+      target.x = (e.clientX - rect.left) / rect.width - 0.5;
+      target.y = (e.clientY - rect.top) / rect.height - 0.5;
+      kick();
     };
     const leave = () => {
-      cancelAnimationFrame(raf);
-      el.style.setProperty("--px", "0");
-      el.style.setProperty("--py", "0");
+      target.x = target.y = 0;
+      kick();
     };
-    el.addEventListener("pointermove", move);
-    el.addEventListener("pointerleave", leave);
+    stand.addEventListener("pointerenter", measure);
+    stand.addEventListener("pointermove", move);
+    stand.addEventListener("pointerleave", leave);
+    addEventListener("resize", measure);
+    addEventListener("scroll", measure, { passive: true });
     return () => {
       cancelAnimationFrame(raf);
-      el.removeEventListener("pointermove", move);
-      el.removeEventListener("pointerleave", leave);
+      stand.removeEventListener("pointerenter", measure);
+      stand.removeEventListener("pointermove", move);
+      stand.removeEventListener("pointerleave", leave);
+      removeEventListener("resize", measure);
+      removeEventListener("scroll", measure);
     };
   }, []);
 
+  const deal = loading ? [] : slipDeal(games);
+  const slots = loading ? 4 : deal.length;
+
   return (
-    <section ref={ref} className="stand" aria-labelledby="stand-title">
+    <section className="stand" aria-labelledby="stand-title">
       <div className="stand-copy">
         <h1 id="stand-title">
           <span className="hl">
@@ -351,20 +386,25 @@ function Stand({ games, loading, onBet }: { games: Market[]; loading: boolean; o
         </div>
       </div>
 
-      <div className="stand-slips">
-        {loading
-          ? Array.from({ length: 4 }, (_, i) => (
-              <div key={i} className={`slip-wrap s${i}`} aria-hidden>
-                <div className="pslip pslip-ghost" />
-              </div>
-            ))
-          : slipDeal(games).map(({ market, variant }, i) => <StandSlip key={`${market.address}-${i}`} market={market} slot={i} variant={variant} onBet={onBet} />)}
+      {/* Slots stay mounted from placeholder to live slip, so each one is dealt exactly once. */}
+      <div className="stand-slips" ref={slipsRef}>
+        {Array.from({ length: slots }, (_, i) => (
+          <div key={i} className={`slip-wrap s${i}`}>
+            <div className="slip-card">
+              {deal[i] ? (
+                <StandSlip key={`${deal[i].market.address}-${deal[i].variant}`} market={deal[i].market} variant={deal[i].variant} onBet={onBet} />
+              ) : (
+                <div className="pslip pslip-ghost" aria-hidden />
+              )}
+            </div>
+          </div>
+        ))}
       </div>
     </section>
   );
 }
 
-function StandSlip({ market, slot, variant, onBet }: { market: Market; slot: number; variant: number; onBet: (m: Market, picks: Pick[]) => void }) {
+function StandSlip({ market, variant, onBet }: { market: Market; variant: number; onBet: (m: Market, picks: Pick[]) => void }) {
   const { sim } = usePool(market);
   const picks = useMemo(() => slipPicks(market, variant), [market, variant]);
   const prices = useMemo(() => {
@@ -377,42 +417,40 @@ function StandSlip({ market, slot, variant, onBet }: { market: Market; slot: num
   const chosen = picks.map((p, i) => (p ? i : -1)).filter((i) => i >= 0);
 
   return (
-    <div className={`slip-wrap s${slot}`}>
-      <article className="pslip" aria-label={`${teams[0]} vs ${teams[1]}, ${chosen.length}-pick combo`}>
-        <p className="pslip-meta">
-          <CategoryIcon category={market.category} size={14} />
-          {market.category} · {kickoffClock(market.closeTime)}
-        </p>
-        <p className="pslip-teams">
-          <TeamBadge name={teams[0]} size={20} />
-          <TeamBadge name={teams[1]} size={20} />
-          <span>
-            {teams[0]} vs {teams[1]}
-          </span>
-        </p>
-        <ul className="pslip-picks">
-          {chosen.map((i) => (
-            <li key={i}>
-              <span className="pslip-check" aria-hidden>
-                <IconCheck size={11} stroke={3.5} />
-              </span>
-              <span className="pslip-leg">{legLabel(market, i)}</span>
-              <b className="tnum">{odds(market.legs[i].price)}</b>
-            </li>
-          ))}
-        </ul>
-        <div className="pslip-foot">
-          <div>
-            <span className="pslip-k">Combo odds</span>
-            <span className="pslip-odds tnum">{prices?.joint != null ? <span className="roll">{odds(prices.joint)}</span> : <span className="skeleton" />}</span>
-            <span className="pslip-naive">{chosen.length} picks, one price</span>
-          </div>
-          <button type="button" className="pslip-go" aria-label={`Bet this combo on ${teams[0]} vs ${teams[1]}`} onClick={() => onBet(market, picks)}>
-            <IconArrowRight size={18} aria-hidden />
-          </button>
+    <article className="pslip" aria-label={`${teams[0]} vs ${teams[1]}, ${chosen.length}-pick combo`}>
+      <p className="pslip-meta">
+        <CategoryIcon category={market.category} size={14} />
+        {market.category} · {kickoffClock(market.closeTime)}
+      </p>
+      <p className="pslip-teams">
+        <TeamBadge name={teams[0]} size={20} />
+        <TeamBadge name={teams[1]} size={20} />
+        <span>
+          {teams[0]} vs {teams[1]}
+        </span>
+      </p>
+      <ul className="pslip-picks">
+        {chosen.map((i) => (
+          <li key={i}>
+            <span className="pslip-check" aria-hidden>
+              <IconCheck size={11} stroke={3.5} />
+            </span>
+            <span className="pslip-leg">{legLabel(market, i)}</span>
+            <b className="tnum">{odds(market.legs[i].price)}</b>
+          </li>
+        ))}
+      </ul>
+      <div className="pslip-foot">
+        <div>
+          <span className="pslip-k">Combo odds</span>
+          <span className="pslip-odds tnum">{prices?.joint != null ? <span className="roll">{odds(prices.joint)}</span> : <span className="skeleton" />}</span>
+          <span className="pslip-naive">{chosen.length} picks, one price</span>
         </div>
-      </article>
-    </div>
+        <button type="button" className="pslip-go" aria-label={`Bet this combo on ${teams[0]} vs ${teams[1]}`} onClick={() => onBet(market, picks)}>
+          <IconArrowRight size={18} aria-hidden />
+        </button>
+      </div>
+    </article>
   );
 }
 
