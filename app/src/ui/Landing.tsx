@@ -627,7 +627,7 @@ export function LandingFoot() {
         <a href={APP}>Games</a>
         <a href="#/practice">Practice</a>
         <a href="#/how">How it works</a>
-        <a href="https://github.com/thomasdevving/predictorial-amm" target="_blank" rel="noreferrer">
+        <a href="https://github.com/thomasdevving/ordo" target="_blank" rel="noreferrer">
           <IconBrandGithub size={16} aria-hidden /> GitHub
         </a>
       </nav>

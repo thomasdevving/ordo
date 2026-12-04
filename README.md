@@ -2,11 +2,11 @@
 
 **Same-game combos on Solana, priced as one bet and open during the game.**
 
-[![CI](https://github.com/thomasdevving/predictorial-amm/actions/workflows/ci.yml/badge.svg)](https://github.com/thomasdevving/predictorial-amm/actions/workflows/ci.yml)
+[![CI](https://github.com/thomasdevving/ordo/actions/workflows/ci.yml/badge.svg)](https://github.com/thomasdevving/ordo/actions/workflows/ci.yml)
 
 | | |
 | --- | --- |
-| Try it (devnet, free test USDC) | https://predictorial-amm.vercel.app |
+| Try it (devnet, free test USDC) | https://ordo-bet.vercel.app |
 | Program (devnet) | [`3mM5F89kY5tUsziz8gDmAro3JVPH6e1UA1xSdkxMBpPD`](https://explorer.solana.com/address/3mM5F89kY5tUsziz8gDmAro3JVPH6e1UA1xSdkxMBpPD?cluster=devnet) |
 | Every instruction on devnet | [docs/devnet-receipts.md](docs/devnet-receipts.md) |
 | Beta stats, live | https://indexer-production-f71773af.up.railway.app/stats |
@@ -64,7 +64,7 @@ Kalshi results, read onchain.
 
 The devnet beta is open to anyone with a Solana wallet: claim 1,000 test USDC
 a day in the app and bet on real games. Feedback goes through the link in the
-app's footer, which opens a [short form](https://github.com/thomasdevving/predictorial-amm/issues/new?template=beta-feedback.yml)
+app's footer, which opens a [short form](https://github.com/thomasdevving/ordo/issues/new?template=beta-feedback.yml)
 on this repo.
 
 ## How it works
@@ -187,7 +187,7 @@ devnet. Each service's flags are documented at the top of its `src/main.ts`.
 
 | What | Where |
 | --- | --- |
-| Web app (Vercel) | https://predictorial-amm.vercel.app |
+| Web app (Vercel) | https://ordo-bet.vercel.app |
 | combo-amm program | `3mM5F89kY5tUsziz8gDmAro3JVPH6e1UA1xSdkxMBpPD` |
 | ledger-mirror program | `6wGrPDQSWTPToFXg4fTUTqbbyoQM7J8cojmroqMFoZYk` |
 | Beta USDC mint | `6w9qAX6stRSris9znvsyfSsCxM6iWvtzcCyZqgiiyckU` |

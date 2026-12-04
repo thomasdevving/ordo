@@ -19,7 +19,7 @@ const base = arg("base", `http://localhost:${port}`)!;
 const chain = arg("chain", "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1")!;
 // Team names and leg wording come from the indexer; the app link opens the combo in the slip.
 const indexer = arg("indexer", process.env.INDEXER_URL ?? "https://indexer-production-f71773af.up.railway.app")!.replace(/\/$/, "");
-const app = arg("app", process.env.APP_URL ?? "https://predictorial-amm.vercel.app")!;
+const app = arg("app", process.env.APP_URL ?? "https://ordo-bet.vercel.app")!;
 
 const CORS = {
   "access-control-allow-origin": "*",

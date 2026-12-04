@@ -74,8 +74,8 @@ export function HowItWorks({ sim, selection, onSelection, onRestart }: Props) {
       </div>
       <p className="fine">
         Quotes use the SDK's exact mirror of the onchain fill: LMSR cost, a 2.5% fee plus a size fee capped at 10%, an exposure surcharge, at most 25% of depth per bet and a 35% exposure cap. Source:{" "}
-        <a href="https://github.com/thomasdevving/predictorial-amm" target="_blank" rel="noreferrer">
-          github.com/thomasdevving/predictorial-amm
+        <a href="https://github.com/thomasdevving/ordo" target="_blank" rel="noreferrer">
+          github.com/thomasdevving/ordo
         </a>
       </p>
     </div>

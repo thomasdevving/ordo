@@ -257,7 +257,7 @@ export function App() {
           <footer className="foot">
             Ordo devnet beta. Bets use free test USDC on Solana devnet, never real money. Prices are anchored to Kalshi; game results come from Kalshi and
             the NFL title race settles from DFlow's onchain ledgers.{" "}
-            <a href="https://github.com/thomasdevving/predictorial-amm/issues/new?template=beta-feedback.yml" target="_blank" rel="noreferrer">
+            <a href="https://github.com/thomasdevving/ordo/issues/new?template=beta-feedback.yml" target="_blank" rel="noreferrer">
               Tell us how it went
             </a>
             .
