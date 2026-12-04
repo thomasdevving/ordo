@@ -39,4 +39,18 @@ describe("label cache", () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(await get("k")).toBe("ok");
   });
+
+  it("retries a miss after a minute instead of waiting out the whole TTL", async () => {
+    let now = 0;
+    let answer: string | null = null;
+    const get = staleWhileRevalidate(async () => answer, 30 * 60_000, () => now, 60_000);
+    expect(await get("k")).toBeNull();
+    answer = "Sharks at Islanders";
+    now = 30_000;
+    expect(await get("k")).toBeNull(); // still inside the retry window
+    now = 61_000;
+    expect(await get("k")).toBeNull(); // served stale, refreshing behind it
+    await new Promise((r) => setTimeout(r, 0));
+    expect(await get("k")).toBe("Sharks at Islanders");
+  });
 });

@@ -38,9 +38,9 @@ export function poolName(tickers: string[], titles: Map<string, string>): string
  * A lookup that serves an expired entry while a fresh copy loads in the
  * background, shares one fetch between concurrent callers, and keeps the last
  * good value when a refresh fails. Names and labels barely change, so a list
- * never waits on Kalshi for something it has seen before.
+ * never waits on Kalshi for something it has seen before. Misses retry after `retryMs`.
  */
-export function staleWhileRevalidate<T>(fetchOne: (key: string) => Promise<T | null>, ttlMs: number, clock: () => number = Date.now) {
+export function staleWhileRevalidate<T>(fetchOne: (key: string) => Promise<T | null>, ttlMs: number, clock: () => number = Date.now, retryMs = 60_000) {
   const store = new Map<string, { at: number; v: T | null }>();
   const loading = new Map<string, Promise<T | null>>();
   const load = (key: string) => {
@@ -50,7 +50,8 @@ export function staleWhileRevalidate<T>(fetchOne: (key: string) => Promise<T | n
         .catch(() => null)
         .then((v) => {
           const keep = v ?? store.get(key)?.v ?? null;
-          store.set(key, { at: clock(), v: keep });
+          // A miss (Kalshi rate-limiting a burst, say) is retried soon, not after the full TTL.
+          store.set(key, { at: keep === null ? clock() - ttlMs + retryMs : clock(), v: keep });
           return keep;
         })
         .finally(() => loading.delete(key));
