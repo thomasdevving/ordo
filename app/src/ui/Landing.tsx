@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { IconArrowRight, IconBrandGithub, IconCheck, IconChevronDown, IconChevronRight, IconPlus } from "@tabler/icons-react";
 import { canBet, displayName, kickoffClock, legLabel, odds, shortLabel, teamsOf, type Market } from "../data/markets";
 import { usePool } from "../data/pool";
@@ -47,7 +47,28 @@ export function countdown(s: number): string {
   return h > 0 ? `in ${h}:${mm}:${ss}` : `in ${mm}:${ss}`;
 }
 
+/** Sections marked data-reveal get data-in once they scroll into view; CSS runs their entrance from that. */
+function useReveal(root: RefObject<HTMLElement | null>, key: unknown) {
+  useEffect(() => {
+    const els = root.current?.querySelectorAll<HTMLElement>("[data-reveal]:not([data-in])");
+    if (!els?.length) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (!e.isIntersecting) continue;
+          (e.target as HTMLElement).dataset.in = "";
+          io.unobserve(e.target);
+        }
+      },
+      { rootMargin: "0px 0px -12% 0px" },
+    );
+    els.forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, [root, key]);
+}
+
 export function Landing({ markets, error, now, onBetCombo }: Props) {
+  const root = useRef<HTMLDivElement>(null);
   const featured = useMemo(() => (markets ? featuredMarket(markets, now) : null), [markets, now]);
   const featuredKey = featured?.address ?? null;
   const [picks, setPicks] = useState<Pick[]>([]);
@@ -81,14 +102,18 @@ export function Landing({ markets, error, now, onBetCombo }: Props) {
         .slice(0, 8),
     [markets, now],
   );
+  const slipGames = useMemo(() => games.filter((m) => m.legs.length >= 3).slice(0, 6), [games]);
+  const showWhy = !!featured && prices?.joint != null && prices.naive != null && count > 1;
+  useReveal(root, `${!!markets}:${showWhy}:${games.length}`);
 
   return (
-    <div className="landing">
+    <div className="landing" ref={root}>
       <LandingNav />
       <main id="main">
+        <Stand games={slipGames} loading={!markets} onBet={onBetCombo} />
         <Poster market={featured} loading={!markets} picks={picks} onToggle={toggle} joint={prices?.joint ?? null} impossible={!!prices && prices.joint === null} pricing={!!featured && !sim} onBet={() => featured && onBetCombo(featured, picks)} />
         <Programme games={games} loading={!markets} error={error} now={now} />
-        {featured && prices?.joint != null && prices.naive != null && count > 1 && <WhyOnePrice market={featured} picks={picks} joint={prices.joint} naive={prices.naive} />}
+        {showWhy && <WhyOnePrice market={featured} picks={picks} joint={prices!.joint!} naive={prices!.naive!} />}
         <Devnet />
         <Faq />
         <Close />
@@ -168,12 +193,12 @@ function Poster({
   const clock = useClock();
   const teams = market ? teamsOf(market) : null;
   const count = picks.filter(Boolean).length;
-  const lines = teams ?? ["Same-game", "combos"];
+  const lines = teams ?? ["Next game", "soon"];
 
   return (
-    <section className="poster" aria-labelledby="poster-title">
+    <section className="poster" aria-labelledby="poster-title" data-reveal>
       <div className="poster-head">
-        <div className="poster-names" aria-label={teams ? `${teams[0]} versus ${teams[1]}` : undefined}>
+        <h2 id="poster-title" className="poster-names" aria-label={teams ? `Next up: ${teams[0]} versus ${teams[1]}` : undefined}>
           <FitName className="pn pn-a">{lines[0]}</FitName>
           {teams && (
             <span className="pn-vs" aria-hidden>
@@ -181,7 +206,7 @@ function Poster({
             </span>
           )}
           <FitName className="pn pn-b">{lines[1]}</FitName>
-        </div>
+        </h2>
 
         <p className="poster-line">
           {market && teams ? (
@@ -252,13 +277,72 @@ function Poster({
         </div>
       )}
 
-      <div className="poster-copy">
-        <h1 id="poster-title">Same-game combos, priced as one bet.</h1>
-        <p className="poster-sub">
-          Pick any mix of outcomes in one game. Predictorial prices the whole combo from one probability table built on Kalshi's lines, and you play with free test USDC on Solana
-          devnet.
-        </p>
-        <div className="poster-actions">
+    </section>
+  );
+}
+
+/**
+ * The pile has four slots. With fewer open games each game deals more than one slip, each a
+ * different mix of picks, so the pile isn't copies of one shape.
+ */
+function slipDeal(games: Market[]): { market: Market; variant: number }[] {
+  if (!games.length) return [];
+  return Array.from({ length: 4 }, (_, k) => ({ market: games[k % games.length], variant: Math.floor(k / games.length) * 2 + (k % 2) }));
+}
+
+function slipPicks(m: Market, variant: number): Pick[] {
+  const base = featuredPicks(m);
+  const on = base.map((p, i) => (p ? i : -1)).filter((i) => i >= 0);
+  const last = m.legs.length - 1;
+  const sets = [on, on.slice(0, 2), on.includes(last) ? on.slice(1) : [on[0], last], on.slice(1)];
+  const chosen = sets[variant % sets.length];
+  return m.legs.map((_, i) => (chosen.includes(i) ? "yes" : null));
+}
+
+/** The opening: the hook in the floodlight, real combo slips dealt around it at an angle. */
+function Stand({ games, loading, onBet }: { games: Market[]; loading: boolean; onBet: (m: Market, picks: Pick[]) => void }) {
+  const ref = useRef<HTMLElement>(null);
+
+  // The slips drift a little against the pointer, front ones more than back ones.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !matchMedia("(pointer: fine)").matches || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let raf = 0;
+    const move = (e: PointerEvent) => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const r = el.getBoundingClientRect();
+        el.style.setProperty("--px", ((e.clientX - r.left) / r.width - 0.5).toFixed(3));
+        el.style.setProperty("--py", ((e.clientY - r.top) / r.height - 0.5).toFixed(3));
+      });
+    };
+    const leave = () => {
+      cancelAnimationFrame(raf);
+      el.style.setProperty("--px", "0");
+      el.style.setProperty("--py", "0");
+    };
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerleave", leave);
+    return () => {
+      cancelAnimationFrame(raf);
+      el.removeEventListener("pointermove", move);
+      el.removeEventListener("pointerleave", leave);
+    };
+  }, []);
+
+  return (
+    <section ref={ref} className="stand" aria-labelledby="stand-title">
+      <div className="stand-copy">
+        <h1 id="stand-title">
+          <span className="hl">
+            <span>Same-game combos,</span>
+          </span>{" "}
+          <span className="hl em">
+            <span>priced as one bet.</span>
+          </span>
+        </h1>
+        <p className="stand-sub">Pick any mix of outcomes in one game. Predictorial prices the whole combo as one bet, and you play free with test USDC on Solana devnet.</p>
+        <div className="stand-actions">
           <a className="btn light big" href={APP}>
             Open the app
             <IconArrowRight size={18} aria-hidden />
@@ -268,13 +352,76 @@ function Poster({
           </a>
         </div>
       </div>
+
+      <div className="stand-slips">
+        {loading
+          ? Array.from({ length: 4 }, (_, i) => (
+              <div key={i} className={`slip-wrap s${i}`} aria-hidden>
+                <div className="pslip pslip-ghost" />
+              </div>
+            ))
+          : slipDeal(games).map(({ market, variant }, i) => <StandSlip key={`${market.address}-${i}`} market={market} slot={i} variant={variant} onBet={onBet} />)}
+      </div>
     </section>
+  );
+}
+
+function StandSlip({ market, slot, variant, onBet }: { market: Market; slot: number; variant: number; onBet: (m: Market, picks: Pick[]) => void }) {
+  const { sim } = usePool(market);
+  const picks = useMemo(() => slipPicks(market, variant), [market, variant]);
+  const prices = useMemo(() => {
+    if (!sim) return null;
+    const set = selectionSet({ picks }, sim.cluster.numLegs, sim.cluster.valid);
+    if (set.isEmpty()) return { joint: null, naive: null };
+    return { joint: priceOf(sim, set), naive: naivePrice({ picks }, marginals(sim)) };
+  }, [sim, picks]);
+  const teams = teamsOf(market);
+  if (!teams || (prices && prices.joint === null)) return null;
+  const chosen = picks.map((p, i) => (p ? i : -1)).filter((i) => i >= 0);
+
+  return (
+    <div className={`slip-wrap s${slot}`}>
+      <article className="pslip" aria-label={`${teams[0]} vs ${teams[1]}, ${chosen.length}-pick combo`}>
+        <p className="pslip-meta">
+          <CategoryIcon category={market.category} size={14} />
+          {market.category} · {kickoffClock(market.closeTime)}
+        </p>
+        <p className="pslip-teams">
+          <TeamBadge name={teams[0]} size={20} />
+          <TeamBadge name={teams[1]} size={20} />
+          <span>
+            {teams[0]} vs {teams[1]}
+          </span>
+        </p>
+        <ul className="pslip-picks">
+          {chosen.map((i) => (
+            <li key={i}>
+              <span className="pslip-check" aria-hidden>
+                <IconCheck size={11} stroke={3.5} />
+              </span>
+              <span className="pslip-leg">{legLabel(market, i)}</span>
+              <b className="tnum">{odds(market.legs[i].price)}</b>
+            </li>
+          ))}
+        </ul>
+        <div className="pslip-foot">
+          <div>
+            <span className="pslip-k">Combo odds</span>
+            <span className="pslip-odds tnum">{prices?.joint != null ? <span className="roll">{odds(prices.joint)}</span> : <span className="skeleton" />}</span>
+            {prices?.naive != null && <span className="pslip-naive tnum">Singles multiplied: {odds(prices.naive)}</span>}
+          </div>
+          <button type="button" className="pslip-go" aria-label={`Bet this combo on ${teams[0]} vs ${teams[1]}`} onClick={() => onBet(market, picks)}>
+            <IconArrowRight size={18} aria-hidden />
+          </button>
+        </div>
+      </article>
+    </div>
   );
 }
 
 export function Programme({ games, loading, error, now }: { games: Market[]; loading: boolean; error: string | null; now: number }) {
   return (
-    <section className="l-section programme" aria-labelledby="programme-title">
+    <section className="l-section programme" aria-labelledby="programme-title" data-reveal>
       <div className="l-head">
         <h2 id="programme-title">Open for betting</h2>
         <a className="l-more" href={APP}>
@@ -290,11 +437,11 @@ export function Programme({ games, loading, error, now }: { games: Market[]; loa
         </div>
       ) : games.length ? (
         <ol className="prog-list">
-          {games.map((m) => {
+          {games.map((m, k) => {
             const teams = teamsOf(m)!;
             const soon = m.closeTime - now < 3 * 3600;
             return (
-              <li key={m.address}>
+              <li key={m.address} style={{ "--k": k } as CSSProperties}>
                 <a className="prog-row" href={`#/m/${m.address}`}>
                   <span className={`prog-time ${soon ? "soon" : ""}`}>{kickoffClock(m.closeTime)}</span>
                   <span className="prog-league">
@@ -337,7 +484,7 @@ function WhyOnePrice({ market, picks, joint, naive }: { market: Market; picks: P
   const together = joint > naive;
   const same = Math.abs(joint / naive - 1) < 0.03;
   return (
-    <section className="l-section why" aria-labelledby="why-title">
+    <section className="l-section why" aria-labelledby="why-title" data-reveal>
       <h2 id="why-title">Picks that go together, priced together.</h2>
       <p className="why-picks">
         Your picks on {displayName(market)}: <b>{chosen.join(" + ")}</b>
@@ -367,7 +514,7 @@ function WhyOnePrice({ market, picks, joint, naive }: { market: Market; picks: P
 
 export function Devnet() {
   return (
-    <section className="l-section devnet-band" aria-labelledby="devnet-title">
+    <section className="l-section devnet-band" aria-labelledby="devnet-title" data-reveal>
       <div>
         <h2 id="devnet-title">Free to play. Test USDC, not money.</h2>
         <p>
@@ -405,11 +552,11 @@ const FAQ: [string, string][] = [
 
 export function Faq() {
   return (
-    <section className="l-section faq" aria-labelledby="faq-title">
+    <section className="l-section faq" aria-labelledby="faq-title" data-reveal>
       <h2 id="faq-title">Questions</h2>
       <div className="faq-list">
-        {FAQ.map(([q, a]) => (
-          <details key={q}>
+        {FAQ.map(([q, a], k) => (
+          <details key={q} style={{ "--k": k } as CSSProperties}>
             <summary>
               {q}
               <IconChevronDown className="faq-chev" size={20} aria-hidden />
@@ -424,7 +571,7 @@ export function Faq() {
 
 export function Close() {
   return (
-    <section className="l-close" aria-labelledby="close-title">
+    <section className="l-close" aria-labelledby="close-title" data-reveal>
       <h2 id="close-title">The games are open.</h2>
       <a className="btn light big" href={APP}>
         Open the app

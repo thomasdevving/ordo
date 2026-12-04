@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 
 export type Route =
   | { page: "landing" }
-  | { page: "landing-slip" }
   | { page: "home"; category?: string; live?: boolean }
   | { page: "market"; address: string }
   | { page: "bets" }
@@ -27,8 +26,6 @@ export function parseRoute(hash: string): Route {
       return { page: "how" };
     case "sports":
       return { page: "home" };
-    case "landing-slip":
-      return { page: "landing-slip" };
     default:
       return { page: "landing" };
   }

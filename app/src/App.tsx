@@ -40,7 +40,6 @@ import { HowItWorks } from "./ui/HowItWorks";
 import { MyBets } from "./ui/MyBets";
 import { Mark } from "./ui/Mark";
 import { Landing } from "./ui/Landing";
-import { LandingSlip } from "./ui/LandingSlip";
 
 interface Slip {
   address: string | null;
@@ -127,10 +126,9 @@ export function App() {
 
   const slipCount = slip.picks.filter(Boolean).length;
 
-  if (route.page === "landing" || route.page === "landing-slip") {
-    const LandingPage = route.page === "landing" ? Landing : LandingSlip;
+  if (route.page === "landing") {
     return (
-      <LandingPage
+      <Landing
         markets={markets}
         error={error}
         now={now}

@@ -2309,3 +2309,48 @@ button {
 .combo-eff {
   color: var(--text) !important;
 }
+
+/* ---- motion ---------------------------------------------------------------------------
+   Pages settle in section by section, cards deal in left to right, a pick pops as it lands.
+   The global reduced-motion rule above cuts all of it to an instant. */
+
+.content > * {
+  animation: page-in 0.5s var(--ease) both;
+}
+
+.content > :nth-child(2) { animation-delay: 0.05s; }
+.content > :nth-child(3) { animation-delay: 0.1s; }
+.content > :nth-child(4) { animation-delay: 0.15s; }
+.content > :nth-child(n + 5) { animation-delay: 0.2s; }
+
+.grid > .mcard {
+  animation: page-in 0.55s var(--ease) both;
+}
+
+.grid > .mcard:nth-child(2) { animation-delay: 0.04s; }
+.grid > .mcard:nth-child(3) { animation-delay: 0.08s; }
+.grid > .mcard:nth-child(4) { animation-delay: 0.12s; }
+.grid > .mcard:nth-child(5) { animation-delay: 0.16s; }
+.grid > .mcard:nth-child(6) { animation-delay: 0.2s; }
+.grid > .mcard:nth-child(n + 7) { animation-delay: 0.24s; }
+
+@keyframes page-in {
+  from {
+    opacity: 0;
+    translate: 0 14px;
+  }
+}
+
+.mcard:hover {
+  transform: translateY(-2px);
+}
+
+.odd.on {
+  animation: odd-pop 0.34s var(--ease);
+}
+
+@keyframes odd-pop {
+  45% {
+    scale: 1.07;
+  }
+}

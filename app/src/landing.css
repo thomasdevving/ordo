@@ -65,6 +65,462 @@
   font-size: 1rem;
 }
 
+/* ---- the stand (opening) ------------------------------------------------------------
+   The hook alone in a violet floodlight, with real combo slips dealt around it at an angle,
+   the same dark notched ticket as the app. Every slip is a live price from a devnet pool. */
+
+.stand {
+  --px: 0;
+  --py: 0;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  min-height: max(820px, min(100svh, 980px));
+  padding: 96px var(--gutter) 64px;
+  background:
+    radial-gradient(46% 50% at 50% 48%, rgb(116 73 255 / 0.5), transparent 72%),
+    radial-gradient(80% 50% at 50% 115%, rgb(75 31 196 / 0.55), transparent 70%),
+    var(--ink-0);
+}
+
+/* Two floodlight beams crossing over the headline. */
+.stand::before {
+  content: "";
+  position: absolute;
+  inset: -10% -10% 0;
+  z-index: -1;
+  pointer-events: none;
+  transform-origin: 50% 0;
+  animation: sway 11s ease-in-out infinite alternate;
+  background:
+    conic-gradient(from 168deg at 22% -12%, transparent 0deg, rgb(201 160 255 / 0.13) 7deg, transparent 16deg),
+    conic-gradient(from 176deg at 78% -12%, transparent 0deg, rgb(201 160 255 / 0.13) 9deg, transparent 18deg);
+}
+
+.stand-copy {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  justify-items: center;
+  max-width: min(800px, 56vw);
+  text-align: center;
+  color: #fff;
+}
+
+.stand h1 {
+  font: 800 clamp(3rem, 6.6vw, 6rem) / 0.86 var(--display);
+  text-transform: uppercase;
+  letter-spacing: -0.005em;
+  text-wrap: balance;
+  text-shadow: 0 10px 40px rgb(13 11 38 / 0.55);
+}
+
+/* Each line rises out of its own slot. */
+.stand h1 .hl {
+  display: block;
+  overflow: clip;
+  padding: 0.04em 0.08em 0.1em;
+  margin: -0.04em -0.08em -0.1em;
+}
+
+.stand h1 .hl > span {
+  display: block;
+  animation: line-up 1s var(--ease) both;
+}
+
+.stand h1 .em > span {
+  color: var(--violet-hi);
+  animation-delay: 0.09s;
+}
+
+.stand-sub {
+  animation: rise 0.9s 0.28s var(--ease) both;
+}
+
+.stand-actions {
+  animation: rise 0.9s 0.38s var(--ease) both;
+}
+
+@keyframes line-up {
+  from {
+    translate: 0 105%;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 22px;
+  }
+}
+
+.stand-sub {
+  max-width: 46ch;
+  margin: 24px 0 32px;
+  color: rgb(255 255 255 / 0.86);
+  font-size: 1.02rem;
+  font-weight: 550;
+  text-wrap: pretty;
+}
+
+.stand-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+
+@keyframes sway {
+  from {
+    rotate: -2.5deg;
+  }
+  to {
+    rotate: 2.5deg;
+  }
+}
+
+/* The pile, in perspective: every slip turns in toward the hook, the back ones sit deeper.
+   The pointer tilts and nudges each slip by its depth. */
+.stand-slips {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  perspective: 1200px;
+  perspective-origin: 50% 48%;
+}
+
+.slip-wrap {
+  --x: 0px;
+  --y: 0px;
+  --r: 0deg;
+  --s: 1;
+  --d: 26;
+  --i: 0;
+  --ry: 0deg;
+  --rx: 0deg;
+  --z: 0px;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 252px;
+  pointer-events: auto;
+  translate: calc(-50% + var(--x)) calc(-50% + var(--y));
+  rotate: var(--r);
+  scale: var(--s);
+  transform: translate3d(calc(var(--px) * var(--d) * -1px), calc(var(--py) * var(--d) * -1px), var(--z)) rotateY(calc(var(--ry) + var(--px) * 12deg))
+    rotateX(calc(var(--rx) - var(--py) * 10deg));
+  filter: drop-shadow(0 30px 30px rgb(5 3 30 / 0.6)) drop-shadow(0 2px 3px rgb(5 3 30 / 0.35));
+  transition:
+    rotate 0.5s var(--ease),
+    scale 0.5s var(--ease),
+    transform 0.9s var(--ease);
+  animation: deal 1.25s calc(0.15s + var(--i) * 0.08s) var(--ease) backwards;
+}
+
+/* Picked up: it turns to face you and comes forward. */
+.slip-wrap:hover,
+.slip-wrap:focus-within {
+  z-index: 3;
+  rotate: calc(var(--r) * 0.15);
+  scale: calc(var(--s) * 1.04);
+  transform: translate3d(0, -6px, 60px) rotateY(0deg) rotateX(0deg);
+  transition-duration: 0.5s;
+}
+
+/* Not a frame of four corners: one big slip close to you low on the left, one higher and
+   further back on the right, one small and turned hard at the lower right, one far behind. */
+.s0 { --x: max(-31vw, -540px); --y: 118px; --r: -6deg; --ry: 20deg; --rx: -6deg; --z: 90px; --s: 1.04; --d: 34; --i: 0; z-index: 2; }
+.s1 { --x: min(37vw, 640px); --y: -200px; --r: 10deg; --ry: -28deg; --rx: 14deg; --z: -70px; --d: 20; --i: 1; }
+.s2 { --x: min(38vw, 650px); --y: 262px; --r: -15deg; --ry: -18deg; --rx: -22deg; --z: 10px; --s: 0.9; --d: 28; --i: 2; }
+.s3 { --x: max(-35vw, -600px); --y: -280px; --r: 16deg; --ry: 36deg; --rx: 10deg; --z: -380px; --d: 8; --i: 3; z-index: -1; }
+.s4,
+.s5 {
+  display: none;
+}
+
+/* The back of the pile is further from the light. */
+.s3 {
+  filter: drop-shadow(0 24px 24px rgb(5 3 30 / 0.6)) brightness(0.72) blur(0.6px);
+}
+
+/* Dealt from deep behind the headline out to their places. */
+@keyframes deal {
+  from {
+    translate: -50% -50%;
+    rotate: 0deg;
+    scale: 0.5;
+    transform: translate3d(0, 0, -600px) rotateY(0deg);
+  }
+}
+
+/* Once dealt, each slip breathes on its own clock. */
+.pslip:not(.pslip-ghost) {
+  animation: bob 6.5s calc(var(--i) * -1.7s) ease-in-out infinite alternate;
+}
+
+@keyframes bob {
+  from {
+    translate: 0 -5px;
+  }
+  to {
+    translate: 0 6px;
+  }
+}
+
+/* The app's ticket: perforated above the price, with the notches cut out of the slip itself. */
+.pslip {
+  --tear: 82px;
+  position: relative;
+  display: grid;
+  padding: 16px 16px 0;
+  border-radius: 18px;
+  background: linear-gradient(180deg, #1a1450, #120e36 42%);
+  border: 1px solid rgb(165 134 255 / 0.3);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.1) inset;
+  color: var(--text);
+  cursor: pointer;
+  mask:
+    radial-gradient(circle 9px at 0 calc(100% - var(--tear)), #0000 96%, #000) left / 51% 100% no-repeat,
+    radial-gradient(circle 9px at 100% calc(100% - var(--tear)), #0000 96%, #000) right / 51% 100% no-repeat;
+}
+
+.pslip-ghost {
+  min-height: 280px;
+  background: linear-gradient(90deg, #120e36, #1d1752 50%, #120e36);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+
+.pslip-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.pslip-meta svg {
+  color: var(--violet-hi);
+}
+
+.pslip-teams {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 12px;
+  font-weight: 800;
+  font-size: 0.9375rem;
+  line-height: 1.2;
+}
+
+.pslip-teams .badge + .badge {
+  margin-left: -9px;
+  box-shadow: 0 0 0 2px #191350;
+}
+
+.pslip-teams span {
+  margin-left: 2px;
+  min-width: 0;
+}
+
+.pslip-picks {
+  list-style: none;
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0 0 14px;
+}
+
+.pslip-picks li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  font-size: 0.82rem;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.pslip-check {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  margin-top: -1px;
+  border-radius: 50%;
+  background: var(--grad);
+  color: #fff;
+}
+
+.pslip-leg {
+  flex: 1;
+  min-width: 0;
+}
+
+.pslip-picks b {
+  color: var(--violet-hi);
+  font-weight: 800;
+}
+
+.pslip-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  height: var(--tear);
+  border-top: 2px dashed rgb(255 255 255 / 0.14);
+}
+
+.pslip-foot > div {
+  display: grid;
+}
+
+.pslip-k,
+.pslip-naive {
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.pslip-odds {
+  font: 800 2.3rem/1 var(--display);
+  color: #fff;
+}
+
+.pslip-odds .skeleton {
+  display: inline-block;
+  width: 72px;
+  height: 30px;
+}
+
+.pslip-go {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--grad);
+  color: #fff;
+  cursor: pointer;
+  transition: background 0.18s var(--ease), transform 0.18s var(--ease);
+}
+
+/* The whole slip is the button's hit area. */
+.pslip-go::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.pslip:hover .pslip-go {
+  transform: translateX(3px);
+}
+
+.pslip-go:focus-visible {
+  outline: 2px solid var(--violet-hi);
+  outline-offset: 3px;
+}
+
+@media (max-width: 1180px) {
+  .stand-copy {
+    max-width: min(640px, 60vw);
+  }
+  .slip-wrap {
+    --s: 0.8;
+  }
+  .s0 { --x: -38vw; }
+  .s1 { --x: 38vw; }
+  .s2 { --x: 41vw; }
+  .s3 {
+    display: none;
+  }
+}
+
+/* Phones and small tablets: the hook first, then the slips fanned like a hand of cards. */
+@media (max-width: 900px) {
+  .stand {
+    display: block;
+    min-height: 0;
+    padding: 92px var(--gutter) 0;
+  }
+  .stand-copy {
+    max-width: 560px;
+    margin-inline: auto;
+  }
+  .stand h1 {
+    font-size: clamp(2.9rem, 12.5vw, 4.6rem);
+  }
+  .stand-sub {
+    margin: 18px 0 24px;
+  }
+  .stand-slips {
+    position: relative;
+    inset: auto;
+    height: 372px;
+    margin: 30px calc(var(--gutter) * -1) 0;
+  }
+  .stand-slips {
+    perspective: 800px;
+    perspective-origin: 50% 30%;
+  }
+  .slip-wrap {
+    --s: 1;
+    top: 18px;
+    width: 228px;
+    translate: calc(-50% + var(--x)) var(--y);
+    transform: rotateY(var(--ry)) rotateX(var(--rx));
+    animation-name: deal-up;
+  }
+  .slip-wrap:hover,
+  .slip-wrap:focus-within {
+    transform: rotateY(0deg) rotateX(0deg);
+  }
+  .s0 { --x: 0px; --y: 0px; --r: -2deg; --ry: 0deg; --rx: 10deg; z-index: 2; }
+  .s1 { --x: -128px; --y: 30px; --r: -9deg; --ry: 32deg; --rx: 6deg; }
+  .s2 { --x: 128px; --y: 36px; --r: 8deg; --ry: -32deg; --rx: 6deg; }
+  .s3,
+  .s4,
+  .s5 {
+    display: none;
+  }
+}
+
+@keyframes deal-up {
+  from {
+    translate: -50% 120px;
+    rotate: 0deg;
+    transform: rotateX(50deg);
+  }
+}
+
+@media (max-width: 640px) {
+  .stand {
+    padding-top: 84px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slip-wrap,
+  .pslip:not(.pslip-ghost),
+  .stand::before,
+  .stand h1 .hl > span,
+  .stand-sub,
+  .stand-actions {
+    animation: none;
+    transition: none;
+  }
+}
+
 /* ---- poster ------------------------------------------------------------------------- */
 
 .poster {
@@ -73,11 +529,10 @@
   overflow: hidden;
   display: grid;
   grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-  grid-template-areas: "head ticket" "copy ticket";
-  grid-template-rows: auto 1fr;
+  grid-template-areas: "head ticket";
+  align-items: center;
   column-gap: clamp(24px, 4vw, 64px);
-  min-height: min(100svh, 980px);
-  padding: 112px max(var(--gutter), calc((100vw - var(--wrap)) / 2 + var(--gutter))) 88px;
+  padding: clamp(72px, 8vw, 112px) max(var(--gutter), calc((100vw - var(--wrap)) / 2 + var(--gutter))) clamp(88px, 9vw, 128px);
   background:
     radial-gradient(120% 90% at 85% 10%, rgb(201 160 255 / 0.55), transparent 55%),
     radial-gradient(70% 80% at 0% 100%, rgb(40 10 140 / 0.9), transparent 70%),
@@ -106,17 +561,8 @@
   background: linear-gradient(180deg, transparent, var(--ink-0));
 }
 
-/* DOM order is head, ticket, copy, so focus and reading order match the one-column phone layout. */
 .poster-head {
   grid-area: head;
-  align-self: end;
-  min-width: 0;
-  color: #fff;
-}
-
-.poster-copy {
-  grid-area: copy;
-  align-self: start;
   min-width: 0;
   color: #fff;
 }
@@ -175,6 +621,7 @@
   display: grid;
   justify-items: start;
   margin: 0 0 18px;
+  font: inherit;
 }
 
 /* Each name is fitted to the column in script (FitName); this is the pre-fit size. */
@@ -207,27 +654,6 @@
   background: rgb(255 255 255 / 0.35);
 }
 
-.poster h1 {
-  max-width: 22ch;
-  font: 800 clamp(1.7rem, 2.4vw, 2.4rem) / 1 var(--display);
-  text-transform: uppercase;
-  letter-spacing: 0.005em;
-  color: #fff;
-}
-
-.poster-sub {
-  max-width: 52ch;
-  margin: 14px 0 28px;
-  color: rgb(255 255 255 / 0.88);
-  font-size: 1.02rem;
-  font-weight: 550;
-}
-
-.poster-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-}
 
 /* The poster's ticket: same slip as the app, legs you can tap. */
 .l-ticket {
@@ -758,6 +1184,90 @@
   font-size: 0.9375rem;
 }
 
+/* ---- entrances on scroll ------------------------------------------------------------
+   Sections wait below the fold and come in when they reach the screen (data-in, set by
+   useReveal). The poster pastes up its bill; everything else rises in reading order. */
+
+.poster:not([data-in]) .pn,
+.poster:not([data-in]) .pn-vs,
+.poster:not([data-in]) .l-ticket,
+.poster:not([data-in]) .poster-line {
+  animation-play-state: paused;
+}
+
+.poster-line {
+  animation: wipe-r 0.9s 0.3s var(--ease) both;
+}
+
+.programme > .l-head,
+.why > *,
+.devnet-band > *,
+.faq > h2,
+.l-close > * {
+  transition:
+    opacity 0.7s var(--ease),
+    translate 0.9s var(--ease);
+}
+
+.programme .prog-list > li,
+.faq details {
+  transition:
+    opacity 0.6s calc(0.12s + var(--k, 0) * 0.07s) var(--ease),
+    translate 0.8s calc(0.12s + var(--k, 0) * 0.07s) var(--ease);
+}
+
+.why > :nth-child(2),
+.devnet-band > :nth-child(2),
+.l-close > :nth-child(2) {
+  transition-delay: 0.12s;
+}
+
+.why > :nth-child(3) {
+  transition-delay: 0.22s;
+}
+
+.why > :nth-child(4) {
+  transition-delay: 0.32s;
+}
+
+[data-reveal]:not([data-in]).programme > .l-head,
+[data-reveal]:not([data-in]).programme .prog-list > li,
+[data-reveal]:not([data-in]).why > *,
+[data-reveal]:not([data-in]).devnet-band > *,
+[data-reveal]:not([data-in]).faq > h2,
+[data-reveal]:not([data-in]).faq details,
+[data-reveal]:not([data-in]).l-close > * {
+  opacity: 0;
+  translate: 0 28px;
+}
+
+/* The duel's two prices roll in one after the other, ours last. */
+.why[data-in] .duel-side b {
+  display: inline-block;
+  animation: roll-in 0.7s 0.4s var(--ease) both;
+}
+
+.why[data-in] .duel-side.ours b {
+  animation-delay: 0.62s;
+}
+
+/* FAQ answers slide open where the browser can animate to auto height. */
+@supports (interpolate-size: allow-keywords) {
+  .faq {
+    interpolate-size: allow-keywords;
+  }
+  .faq details::details-content {
+    height: 0;
+    overflow: clip;
+    transition:
+      height 0.4s var(--ease),
+      content-visibility 0.4s allow-discrete;
+  }
+  .faq details[open]::details-content {
+    height: auto;
+  }
+}
+
 /* ---- responsive ------------------------------------------------------------------------ */
 
 @media (max-width: 1100px) {
@@ -778,29 +1288,17 @@
     margin-left: auto;
   }
   .poster {
-    min-height: 0;
-    padding-top: 100px;
-    padding-bottom: 72px;
-  }
-  /* One column in DOM order: names, bill line, ticket (price in the first view), then the copy. */
-  .poster {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "head" "ticket" "copy";
-    grid-template-rows: auto;
-    row-gap: 18px;
+    grid-template-areas: "head" "ticket";
+    row-gap: 22px;
+    padding-top: 64px;
+    padding-bottom: 72px;
   }
   .poster-names {
     margin: 0;
   }
   .poster-line {
     margin-bottom: 0;
-  }
-  .poster-copy {
-    display: grid;
-    gap: 14px;
-  }
-  .poster-sub {
-    margin: 0;
   }
   .pn-vs {
     margin: 4px 0 6px;
@@ -837,9 +1335,6 @@
     padding: 0 14px;
     font-size: 0.9375rem;
   }
-  .poster {
-    padding-top: 80px;
-  }
   .l-legs {
     gap: 6px;
     margin-top: 12px;
@@ -848,10 +1343,7 @@
   .l-leg {
     padding: 8px 10px;
   }
-  .poster-sub {
-    font-size: 1.02rem;
-  }
-  .poster-actions .btn {
+  .stand-actions .btn {
     flex: 1 1 100%;
   }
   .prog-row {
@@ -895,324 +1387,13 @@
   .pn-b,
   .pn-vs,
   .poster .l-ticket,
+  .poster-line,
+  .why[data-in] .duel-side b,
   .roll {
     animation: none;
   }
-}
-
-/* ---- variant: the slip that builds as you scroll (#/landing-slip) ------------------- */
-
-.ls .l-nav {
-  position: sticky;
-  top: 0;
-  background: rgb(13 11 38 / 0.86);
-  backdrop-filter: blur(14px);
-  border-bottom: 1px solid var(--line);
-  width: 100%;
-  max-width: none;
-  padding-inline: max(var(--gutter), calc((100vw - var(--wrap)) / 2 + var(--gutter)));
-}
-
-.ls .l-nav .brand {
-  color: var(--text);
-}
-
-.ls .l-links a {
-  color: var(--muted);
-}
-
-.ls-story {
-  position: relative;
-  isolation: isolate;
-  display: grid;
-  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-  gap: clamp(24px, 5vw, 80px);
-  width: min(100%, var(--wrap));
-  margin-inline: auto;
-  padding-inline: var(--gutter);
-}
-
-/* The floodlight follows the slip column. */
-.ls-story::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 0 40%;
-  z-index: -1;
-  background: radial-gradient(50% 40% at 60% 30%, rgb(116 73 255 / 0.28), transparent 70%);
-  pointer-events: none;
-}
-
-.ls-step {
-  display: grid;
-  align-content: center;
-  min-height: 78vh;
-  padding-block: 40px;
-}
-
-.ls-step h2 {
-  font: 800 clamp(2.4rem, 4.4vw, 4rem) / 0.92 var(--display);
-  text-transform: uppercase;
-}
-
-.ls-step p {
-  max-width: 52ch;
-  margin: 16px 0 0;
-  color: var(--muted);
-  font-size: 1.02rem;
-}
-
-.ls-intro {
-  min-height: calc(100svh - 76px);
-}
-
-.ls-intro h1 {
-  font: 800 clamp(3.2rem, 7vw, 6rem) / 0.88 var(--display);
-  text-transform: uppercase;
-}
-
-.ls-intro .poster-actions,
-.ls-step .poster-actions {
-  margin-top: 28px;
-}
-
-.ls-game {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  color: var(--text) !important;
-  font: 800 clamp(1.8rem, 3vw, 2.6rem) / 1 var(--display) !important;
-  text-transform: uppercase;
-}
-
-.ls-pick {
-  display: flex;
-  align-items: baseline;
-  gap: 14px;
-  color: var(--text) !important;
-  font: 800 clamp(1.8rem, 3vw, 2.6rem) / 1 var(--display) !important;
-  text-transform: uppercase;
-}
-
-.ls-pick b {
-  color: var(--violet-hi);
-}
-
-.ls-slip-col {
-  position: relative;
-}
-
-.ls-slip {
-  position: sticky;
-  top: max(96px, calc(50vh - 290px));
-  display: grid;
-  gap: 14px;
-  margin-block: 15vh;
-  padding: 20px;
-  border-radius: 22px;
-  background: var(--ink-side);
-  border: 1px solid var(--line-strong);
-  box-shadow: 0 30px 60px -28px rgb(60 20 200 / 0.75);
-}
-
-.ls-slip-top {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font: 800 1.65rem/1 var(--display);
-  text-transform: uppercase;
-}
-
-.ls-slip-top svg {
-  color: var(--violet-hi);
-}
-
-.ls-empty {
-  display: grid;
-  justify-items: center;
-  gap: 8px;
-  padding: 40px 12px;
-  border: 1.5px dashed var(--line-strong);
-  border-radius: 16px;
-  color: var(--muted);
-  text-align: center;
-}
-
-.ls-empty b {
-  color: var(--text);
-}
-
-.ls-game-head {
-  display: grid;
-  gap: 6px;
-  padding: 12px;
-  border-radius: 16px;
-  background: var(--surface);
-  font-weight: 750;
-}
-
-.ls-when {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--muted);
-  font-size: 0.78rem;
-}
-
-.ls-picks {
-  list-style: none;
-  display: grid;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-}
-
-.ls-picks li {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 11px 12px;
-  border-radius: 11px;
-  background: var(--violet-soft);
-  border: 1px solid rgb(165 134 255 / 0.4);
-  font-weight: 700;
-}
-
-.ls-picks b {
-  color: var(--violet-hi);
-}
-
-.ls-picks .ls-hint {
-  background: none;
-  border: 1.5px dashed var(--line-strong);
-  color: var(--muted);
-  font-weight: 600;
-}
-
-.ls-numbers {
-  display: grid;
-  gap: 12px;
-}
-
-.ls-price {
-  display: grid;
-  gap: 4px;
-  padding: 14px 16px;
-  border-radius: 16px;
-  background: var(--surface);
-  color: var(--muted);
-  font-weight: 750;
-  transition: background 0.3s var(--ease);
-}
-
-.ls-price.on {
-  background:
-    radial-gradient(90% 120% at 100% 0%, rgb(116 73 255 / 0.4), transparent 60%),
-    var(--surface-2);
-  color: var(--text);
-}
-
-.ls-price b {
-  font: 800 3.2rem/0.95 var(--display);
-  color: #fff;
-}
-
-.ls-price small {
-  color: var(--muted);
-  font-size: 0.78rem;
-}
-
-.ls-sum {
-  display: grid;
-  gap: 6px;
-  margin: 0;
-}
-
-.ls-sum div {
-  display: flex;
-  justify-content: space-between;
-  color: var(--muted);
-  font-weight: 650;
-}
-
-.ls-sum dd {
-  margin: 0;
-  color: var(--text);
-  font-weight: 800;
-}
-
-.ls-sum .payout dd {
-  color: var(--good);
-}
-
-.ls-in {
-  animation: ls-in 0.45s var(--ease) both;
-}
-
-@keyframes ls-in {
-  from {
-    opacity: 0;
-    transform: translateY(10px) scale(0.98);
-  }
-}
-
-.ls .programme {
-  padding-top: clamp(40px, 6vw, 80px);
-}
-
-@media (max-width: 900px) {
-  .ls-story {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0;
-  }
-  .ls-story::before {
-    inset: 0;
-  }
-  /* The slip rides along the bottom of the screen while the story scrolls above it. */
-  .ls-slip-col {
-    position: sticky;
-    bottom: 12px;
-    z-index: 3;
-  }
-  .ls-slip {
-    position: static;
-    margin: 0 0 12px;
-    max-height: 52svh;
-    overflow: auto;
-    gap: 10px;
-    padding: 14px;
-  }
-  .ls-empty {
-    padding: 14px;
-  }
-  .ls-empty svg {
-    display: none;
-  }
-  .ls-price b {
-    font-size: 2.6rem;
-  }
-  .ls-step {
-    align-content: start;
-    min-height: 72svh;
-    padding-top: 18svh;
-  }
-  .ls-intro {
-    min-height: 0;
-    padding: 64px 0 40svh;
-  }
-  .ls-slip {
-    max-height: 46svh;
-  }
-  .ls-game-head {
-    display: none;
-  }
-  .ls-picks li {
-    padding: 8px 10px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ls-in {
-    animation: none;
+  [data-reveal]:not([data-in]) * {
+    opacity: 1 !important;
+    translate: none !important;
   }
 }
