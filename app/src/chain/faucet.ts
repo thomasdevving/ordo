@@ -25,6 +25,7 @@ export function useFaucet() {
       chainChanged();
       // Devnet can lag a few seconds behind the faucet's confirmation.
       window.setTimeout(chainChanged, 4000);
+      window.setTimeout(chainChanged, 10000);
     } catch (e) {
       const m = e instanceof Error ? e.message : String(e);
       setState({ status: "error", message: /fetch/i.test(m) ? "The faucet is offline right now. Try again later." : m });

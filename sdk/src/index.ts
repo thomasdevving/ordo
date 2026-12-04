@@ -6,6 +6,7 @@ export * from "./constants";
 export * from "./events";
 export * from "./kalshi";
 export * as ix from "./instructions";
+export * from "./labels";
 export * from "./ledger";
 export * from "./math";
 export * from "./outcome";

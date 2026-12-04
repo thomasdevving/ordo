@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
+  IconCheck,
   IconCoins,
   IconDeviceGamepad2,
   IconFlame,
@@ -9,11 +10,12 @@ import {
   IconSearch,
   IconX,
 } from "@tabler/icons-react";
-import type { OutcomeSet, Quote } from "@predictorial/sdk";
+import { OutcomeSet, type Quote } from "@predictorial/sdk";
 import { ClockBar, SettlePanel } from "./components/Controls";
 import { Positions } from "./components/Positions";
 import { WalletButton } from "./components/WalletButton";
 import { useFaucet } from "./chain/faucet";
+import { useOnboarding, type OnboardingStep } from "./chain/onboarding";
 import { useDevnetAccount, useUsdcBalance } from "./chain/useTx";
 import {
   canBet,
@@ -40,6 +42,7 @@ import { HowItWorks } from "./ui/HowItWorks";
 import { MyBets } from "./ui/MyBets";
 import { Mark } from "./ui/Mark";
 import { Landing } from "./ui/Landing";
+import { featuredMarket, featuredPicks } from "./ui/Hero";
 
 interface Slip {
   address: string | null;
@@ -68,6 +71,37 @@ export function App() {
     const t = window.setTimeout(() => setNotice(null), 4000);
     return () => window.clearTimeout(t);
   }, [notice]);
+
+  // A shared combo link (#/c/<pool>/<set>[/<stake>]) fills the slip, then shows the game.
+  useEffect(() => {
+    if (route.page !== "combo" || !markets) return;
+    const m = markets.find((x) => x.address === route.cluster);
+    const picks = m ? OutcomeSet.fromHex(route.set).picks(m.legs.length, OutcomeSet.fromHex(route.set)) : null;
+    if (!m || !picks) {
+      setNotice("That shared combo isn't on the board any more.");
+      window.location.replace(href({ page: "home" }));
+      return;
+    }
+    setLiveSlip({ address: m.address, picks: picks.map((p) => (p === null ? null : p ? "yes" : "no")) });
+    if (route.amount) setStake(String(route.amount));
+    window.location.replace(href({ page: "market", address: m.address }));
+  }, [route, markets]);
+
+  // New wallets get test USDC on connect; once it lands, a starter combo goes in an empty slip.
+  const starter = featuredMarket(markets ?? [], now);
+  const [starterAddress, setStarterAddress] = useState<string | null>(null);
+  const slipBusy = !!liveSlip.address && liveSlip.picks.some(Boolean);
+  const onFunded = useCallback(() => {
+    if (!starter || slipBusy) {
+      setNotice("1,000 test USDC landed. You're ready to bet.");
+      return;
+    }
+    setLiveSlip({ address: starter.address, picks: featuredPicks(starter) });
+    setStarterAddress(starter.address);
+    setStake("10");
+    setNotice("1,000 test USDC landed. A starter combo is in your slip: change any pick, or place it.");
+  }, [starter, slipBusy]);
+  const onboarding = useOnboarding(onFunded);
 
   const routeMarket = route.page === "market" ? markets?.find((m) => m.address === route.address) : undefined;
   const inPractice = route.page === "practice" || route.page === "how";
@@ -160,7 +194,7 @@ export function App() {
                 setSlip({ address: m.address, picks });
                 window.location.hash = href({ page: "market", address: m.address });
               }}
-              balanceCta={<BalanceCta />}
+              balanceCta={<StartCta step={onboarding.step} message={onboarding.faucet.message} starter={starterAddress && liveSlip.address === starterAddress ? starterAddress : null} />}
             />
           )}
           {route.page === "market" &&
@@ -395,17 +429,58 @@ function TopBar({ query, onQuery, onMenu, route }: { query: string; onQuery: (q:
   );
 }
 
-/** Hero call to action: connect first, then claim test USDC. */
-function BalanceCta() {
-  const { account } = useDevnetAccount();
-  const { balance } = useUsdcBalance(account?.address);
-  if (!account) return <WalletButton label="Connect wallet to start" />;
-  if (balance === null || balance < 5_000_000n) return <FaucetButton hero />;
+/**
+ * Hero call to action and first-run progress: connect is the only step a new
+ * user takes; test USDC and a starter combo follow on their own.
+ */
+function StartCta({ step, message, starter }: { step: OnboardingStep; message: string | null; starter: string | null }) {
+  if (step === "connect")
+    return (
+      <div className="start">
+        <WalletButton label="Get started free" />
+        <p className="start-note">Connect a devnet wallet. We send 1,000 test USDC and set up a first combo for you.</p>
+      </div>
+    );
+  if (step === "wrong-chain") return <p className="start-note warn">Switch your wallet to Solana devnet to start. This beta uses test USDC only.</p>;
+  if (step === "ready")
+    return (
+      <a className="btn light" href="#/bets">
+        <IconReceipt size={18} aria-hidden />
+        My bets
+      </a>
+    );
+  if (step === "empty" || step === "faucet-error")
+    return (
+      <div className="start">
+        <FaucetButton hero />
+        {step === "empty" && <p className="start-note">Your wallet is low on test USDC.</p>}
+      </div>
+    );
+  const funded = step === "funded";
+  const steps: [string, "done" | "now" | "next"][] = [
+    ["Wallet connected", "done"],
+    [funded ? "1,000 test USDC received" : step === "checking" ? "Checking your balance" : "Sending 1,000 test USDC", funded ? "done" : "now"],
+    [starter ? "Starter combo in your slip" : "Pick a combo", funded ? (starter ? "done" : "now") : "next"],
+  ];
   return (
-    <a className="btn light" href="#/bets">
-      <IconReceipt size={18} aria-hidden />
-      My bets
-    </a>
+    <div className="start">
+      <ol className="onboard" aria-live="polite">
+        {steps.map(([label, state]) => (
+          <li key={label} className={state}>
+            <span className="dot" aria-hidden>
+              {state === "done" ? <IconCheck size={14} stroke={3} /> : null}
+            </span>
+            {label}
+          </li>
+        ))}
+      </ol>
+      {funded && starter && (
+        <a className="btn light" href={href({ page: "market", address: starter })}>
+          Review and place it
+        </a>
+      )}
+      {message && !funded && step !== "checking" && <p className="start-note">{message}</p>}
+    </div>
   );
 }
 

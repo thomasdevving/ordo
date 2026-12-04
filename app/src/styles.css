@@ -600,6 +600,85 @@ button {
   color: #ffe1a8;
 }
 
+/* First run: connect, then test USDC and a starter combo arrive on their own. */
+/* Its parts flow into the hero's button row: steps on top, note underneath. */
+.start {
+  display: contents;
+}
+
+.start-note {
+  order: 2;
+  flex-basis: 100%;
+  margin: 0;
+  max-width: 40ch;
+  color: rgb(255 255 255 / 0.78);
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.start-note.warn {
+  color: #ffe1a8;
+}
+
+.onboard {
+  order: -1;
+  flex-basis: 100%;
+  max-width: 340px;
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 14px 18px 14px 14px;
+  list-style: none;
+  border-radius: var(--radius);
+  background: rgb(13 11 38 / 0.38);
+  border: 1px solid rgb(255 255 255 / 0.16);
+  backdrop-filter: blur(6px);
+}
+
+.onboard li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: rgb(255 255 255 / 0.6);
+  font-weight: 700;
+  font-size: 0.94rem;
+  transition: color 0.3s var(--ease);
+}
+
+.onboard li.done,
+.onboard li.now {
+  color: #fff;
+}
+
+.onboard .dot {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid rgb(255 255 255 / 0.35);
+  color: #2a1170;
+  transition: background 0.3s var(--ease), border-color 0.3s var(--ease);
+}
+
+.onboard li.done .dot {
+  background: var(--good);
+  border-color: var(--good);
+}
+
+.onboard li.now .dot {
+  border-color: #fff;
+  border-right-color: transparent;
+  animation: spin 0.9s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .onboard li.now .dot {
+    animation: none;
+    border-right-color: #fff;
+  }
+}
+
 /* The featured combo, a live ticket from the next real game. */
 .ticket {
   position: relative;
@@ -2352,5 +2431,93 @@ button {
 @keyframes odd-pop {
   45% {
     scale: 1.07;
+  }
+}
+
+/* ---- share a slip as a Blink ------------------------------------------------ */
+
+.share-slip {
+  margin-top: 10px;
+}
+
+.share-slip .share-toggle {
+  height: 44px;
+  font-size: 0.92rem;
+  color: var(--muted);
+}
+
+.share-slip.open .share-toggle,
+.share-slip .share-toggle:hover {
+  color: var(--text);
+}
+
+.share-box {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+  animation: share-in 0.32s var(--ease) both;
+}
+
+.share-card {
+  aspect-ratio: 1;
+  border-radius: var(--radius);
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  background: linear-gradient(110deg, var(--surface) 30%, var(--surface-2) 50%, var(--surface) 70%) 0 0 / 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+
+.share-card.loaded {
+  animation: none;
+  background: var(--surface);
+}
+
+.share-card img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 0.3s var(--ease);
+}
+
+.share-card.loaded img {
+  opacity: 1;
+}
+
+.share-box .fine {
+  margin: 0;
+}
+
+.share-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.share-actions .btn {
+  flex: 1;
+}
+
+.share-actions .btn.icon-only {
+  flex: 0 0 44px;
+  padding: 0;
+}
+
+@keyframes share-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .share-box,
+  .share-card {
+    animation: none;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
   }
 }

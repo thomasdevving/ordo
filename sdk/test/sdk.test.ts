@@ -25,6 +25,7 @@ import {
   parseActionUrl,
   actionUrl,
   blinkUrl,
+  sharePageUrl,
   parseLedger,
   PRICE_ONE,
   quoteTrade,
@@ -55,6 +56,19 @@ describe("outcome sets", () => {
     expect(OutcomeSet.fromBytes(s.toBytes()).equals(s)).toBe(true);
     expect(OutcomeSet.fromStates([1, 3]).describe(["Arsenal win", "Over 2.5"])).toBe("Arsenal win");
     expect(OutcomeSet.fromStates([3]).describe(["Arsenal win", "Over 2.5"])).toBe("Arsenal win AND Over 2.5");
+  });
+
+  it("reads picks back out of a combo", () => {
+    expect(OutcomeSet.combo(3, { 0: true, 2: false }).picks(3)).toEqual([true, null, false]);
+    // Legs 0 and 1 can't both be YES, so leg 0 YES already implies leg 1 NO.
+    const valid = OutcomeSet.fromStates([0, 1, 2, 4, 5, 6]);
+    expect(OutcomeSet.combo(3, { 0: true }, valid).picks(3, valid)).toEqual([true, null, null]);
+    expect(OutcomeSet.combo(3, { 0: true, 1: false, 2: true }, valid).picks(3, valid)).toEqual([true, null, true]);
+    // A YES the others imply stays: without state 5, legs 0 and 2 YES already mean leg 1 YES.
+    const v2 = OutcomeSet.fromStates([0, 1, 2, 3, 4, 6, 7]);
+    expect(OutcomeSet.combo(3, { 0: true, 1: true, 2: true }, v2).picks(3, v2)).toEqual([true, true, true]);
+    expect(OutcomeSet.fromStates([1, 2]).picks(2)).toBeNull();
+    expect(OutcomeSet.full(4).picks(2)).toBeNull();
   });
 });
 
@@ -187,6 +201,7 @@ describe("ledger and blinks", () => {
     expect(back.cluster).toBe(link.cluster);
     expect(back.set.equals(link.set)).toBe(true);
     expect(back.amount).toBe(25);
+    expect(parseActionUrl(sharePageUrl("https://combos.example", link)).set.equals(link.set)).toBe(true);
     const wrapped = parseActionUrl(blinkUrl("https://combos.example/app", link));
     expect(wrapped.set.equals(link.set)).toBe(true);
     expect(actionUrl("https://combos.example/app", link)).toMatch(/^https:\/\/combos\.example\/app\/api\/actions\/combo\?/);

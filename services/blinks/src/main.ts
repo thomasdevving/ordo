@@ -1,20 +1,25 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { address, type Address } from "@solana/kit";
-import { fetchCluster, fetchConfig, fetchLegByAddress, fetchRaw, parseActionUrl, type Cluster } from "@predictorial/sdk";
+import { comboCardUrl, fetchCluster, fetchConfig, fetchLegByAddress, fetchRaw, fixTeams, parseActionUrl, type Cluster, type ComboLink } from "@predictorial/sdk";
 import { arg, connect, log } from "@predictorial/service-common";
-import { buildBuy, describeAction, usdcAccount } from "./action";
+import { appComboUrl, buildBuy, closesAt, comboPrice, describeAction, pickLabels, usdcAccount, type MarketInfo } from "./action";
+import { comboCard, comboCardWide, escapeXml, type CardInput } from "./card";
+import { svgToPng } from "./png";
 
 // Solana Actions server: every shared combo link resolves to a Blink that
 // buys that exact outcome set. The sharer's wallet (ref) earns the integrator
 // share of the protocol fee when it holds a USDC account.
 //
-//   blinks [--port 8788] [--base https://combos.example]
+//   blinks [--port 8788] [--base https://combos.example] [--indexer URL] [--app URL]
 
 const conn = connect();
 const port = Number(arg("port", "8788"));
 const base = arg("base", `http://localhost:${port}`)!;
 // The beta runs on devnet; wallets read this to pick the chain.
 const chain = arg("chain", "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1")!;
+// Team names and leg wording come from the indexer; the app link opens the combo in the slip.
+const indexer = arg("indexer", process.env.INDEXER_URL ?? "https://indexer-production-f71773af.up.railway.app")!.replace(/\/$/, "");
+const app = arg("app", process.env.APP_URL ?? "https://predictorial-amm.vercel.app")!;
 
 const CORS = {
   "access-control-allow-origin": "*",
@@ -25,21 +30,44 @@ const CORS = {
   "x-blockchain-ids": chain,
 };
 
-const ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#101418"/><g fill="#3ddc97"><rect x="12" y="12" width="18" height="18" rx="4"/><rect x="34" y="34" width="18" height="18" rx="4"/></g><g fill="#2a3540"><rect x="34" y="12" width="18" height="18" rx="4"/><rect x="12" y="34" width="18" height="18" rx="4"/></g></svg>`;
+const ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><defs><linearGradient id="m" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a58bff"/><stop offset="1" stop-color="#6a2cf5"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#m)"/><path d="M8 9.5h6.5M8 16h9M8 22.5h6.5" stroke="#fff" stroke-opacity=".55" stroke-width="2.4" stroke-linecap="round"/><path d="M14.5 9.5 21 16l-6.5 6.5M17 16h4" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="23.5" cy="16" r="2.6" fill="#fff"/></svg>`;
 
-const legNames = new Map<string, string>();
-async function names(c: Cluster): Promise<string[]> {
-  const out = [];
-  for (const leg of c.legs.slice(0, c.numLegs)) {
-    if (!legNames.has(leg)) legNames.set(leg, (await fetchLegByAddress(conn.rpc, leg))?.ticker ?? leg.slice(0, 6));
-    out.push(legNames.get(leg)!);
+interface IndexedMarket {
+  address: string;
+  name: string;
+  category: string;
+  legs: { label: string }[];
+}
+let markets: { at: number; by: Map<string, IndexedMarket> } = { at: 0, by: new Map() };
+async function indexed(cluster: string): Promise<IndexedMarket | undefined> {
+  if (Date.now() - markets.at > 60_000 || !markets.by.has(cluster)) {
+    try {
+      const res = await fetch(`${indexer}/markets`, { signal: AbortSignal.timeout(4000) });
+      if (res.ok) markets = { at: Date.now(), by: new Map(((await res.json()) as IndexedMarket[]).map((m) => [m.address, m])) };
+    } catch (e) {
+      log("blinks", "indexer unavailable", { error: String(e) });
+    }
   }
-  return out;
+  return markets.by.get(cluster);
 }
 
-function send(res: ServerResponse, status: number, body: unknown, type = "application/json") {
-  res.writeHead(status, { ...CORS, "content-type": type });
-  res.end(typeof body === "string" ? body : JSON.stringify(body));
+const tickers = new Map<string, string>();
+/** Game name and leg wording; falls back to Kalshi tickers when the indexer has not seen the pool. */
+async function info(address: string, c: Cluster): Promise<MarketInfo> {
+  const m = await indexed(address);
+  if (m && m.legs.length === c.numLegs)
+    return { name: fixTeams(m.name, m.category), category: m.category, legs: m.legs.map((l) => fixTeams(l.label, m.category)) };
+  const legs = [];
+  for (const leg of c.legs.slice(0, c.numLegs)) {
+    if (!tickers.has(leg)) tickers.set(leg, (await fetchLegByAddress(conn.rpc, leg))?.ticker ?? leg.slice(0, 6));
+    legs.push(tickers.get(leg)!);
+  }
+  return { name: "Combo", category: "Predictorial", legs };
+}
+
+function send(res: ServerResponse, status: number, body: unknown, type = "application/json", extra: Record<string, string> = {}) {
+  res.writeHead(status, { ...CORS, "content-type": type, ...extra });
+  res.end(typeof body === "string" || body instanceof Uint8Array ? body : JSON.stringify(body));
 }
 
 async function readBody(req: IncomingMessage): Promise<string> {
@@ -48,13 +76,60 @@ async function readBody(req: IncomingMessage): Promise<string> {
   return s;
 }
 
+// Rendering a PNG takes tens of milliseconds; keep recent ones while their price holds.
+const pngs = new Map<string, { at: number; png: Buffer }>();
+function rendered(key: string, make: () => Buffer): Buffer {
+  const hit = pngs.get(key);
+  if (hit && Date.now() - hit.at < 5 * 60_000) return hit.png;
+  const png = make();
+  pngs.set(key, { at: Date.now(), png });
+  if (pngs.size > 300) pngs.delete(pngs.keys().next().value!);
+  return png;
+}
+
+/** What a shared link opens: link-preview tags for X and chat apps, then the app. */
+function sharePage(link: ComboLink, c: CardInput): string {
+  const to = appComboUrl(app, link);
+  const title = escapeXml(c.picks.join(" + "));
+  const desc = escapeXml(`${c.game} · ${c.odds ? c.odds.toFixed(2) + "×" : ""} on Predictorial. Same-game combos priced as one bet, on Solana devnet with test USDC.`);
+  const og = comboCardUrl(base, link, "og");
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title} · Predictorial</title>
+<meta name="description" content="${desc}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Predictorial">
+<meta property="og:title" content="${title}">
+<meta property="og:description" content="${desc}">
+<meta property="og:image" content="${escapeXml(og)}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${title}">
+<meta name="twitter:description" content="${desc}">
+<meta name="twitter:image" content="${escapeXml(og)}">
+<meta name="theme-color" content="#0d0b26">
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0d0b26;color:#f4f2ff;font:600 16px/1.5 system-ui,sans-serif}a{color:#a586ff}</style>
+</head>
+<body>
+<p>Opening the combo in Predictorial… <a href="${escapeXml(to)}">Continue</a></p>
+<script>location.replace(${JSON.stringify(to)})</script>
+</body>
+</html>`;
+}
+
 createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", base);
   try {
     if (req.method === "OPTIONS") return send(res, 204, "");
     if (url.pathname === "/actions.json") return send(res, 200, { rules: [{ pathPattern: "/combo**", apiPath: "/api/actions/combo**" }] });
     if (url.pathname === "/icon.svg") return send(res, 200, ICON, "image/svg+xml");
-    if (url.pathname !== "/api/actions/combo") return send(res, 404, { message: "not found" });
+    const image = /^\/api\/actions\/combo\/(card\.svg|card\.png|og\.png)$/.exec(url.pathname)?.[1];
+    const page = url.pathname === "/combo";
+    if (url.pathname !== "/api/actions/combo" && !image && !page) return send(res, 404, { message: "not found" });
 
     const link = parseActionUrl(url.toString());
     const amount = url.searchParams.get("amount");
@@ -63,7 +138,17 @@ createServer(async (req, res) => {
     if (!cluster) return send(res, 404, { message: "unknown cluster" });
     const now = Math.floor(Date.now() / 1000);
 
-    if (req.method === "GET") return send(res, 200, describeAction(base, link, cluster, await names(cluster), now));
+    const about = await info(link.cluster, cluster);
+    const { p, odds } = comboPrice(cluster, link.set);
+    const card: CardInput = { game: about.name, category: about.category, picks: pickLabels(link.set, cluster, about.legs), odds, chance: p, when: closesAt(cluster.closeTime, now) };
+    if (image) {
+      const cache = { "cache-control": "public, max-age=60" };
+      if (image === "card.svg") return send(res, 200, comboCard(card), "image/svg+xml", cache);
+      const png = rendered(`${image}:${link.cluster}:${link.set.toHex()}:${odds?.toFixed(2)}`, () => svgToPng(image === "og.png" ? comboCardWide(card) : comboCard(card), image === "og.png" ? 1200 : 800));
+      return send(res, 200, png, "image/png", cache);
+    }
+    if (page) return send(res, 200, sharePage(link, card), "text/html; charset=utf-8", { "cache-control": "public, max-age=60" });
+    if (req.method === "GET") return send(res, 200, describeAction(base, link, cluster, about, now, app));
     if (req.method === "POST") {
       const { account } = JSON.parse((await readBody(req)) || "{}") as { account?: string };
       if (!account) return send(res, 400, { message: "missing account" });

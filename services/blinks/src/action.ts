@@ -14,7 +14,9 @@ import {
 } from "@solana/kit";
 import {
   actionUrl,
+  comboCardUrl,
   ix,
+  noLabel,
   OutcomeSet,
   quoteTrade,
   setPrice,
@@ -45,29 +47,60 @@ function hrefFor(base: string, link: ComboLink, amount: string): string {
   return `${u.toString()}&amount=${amount}`;
 }
 
+/** What the indexer knows about a pool, in words. */
+export interface MarketInfo {
+  name: string;
+  category: string;
+  legs: string[];
+}
+
+/** The picks a combo stands for, in words: ["Nashville win", "Under 5.5 goals"]. */
+export function pickLabels(set: OutcomeSet, c: Cluster, legs: string[]): string[] {
+  const picks = set.picks(c.numLegs, c.valid);
+  if (!picks) return [set.describe(legs, c.valid)];
+  return picks.flatMap((p, i) => (p === null ? [] : [p ? legs[i] : noLabel(legs[i])]));
+}
+
+export function closesAt(closeTime: number, now: number): string {
+  if (now >= closeTime) return "Closed";
+  const d = new Date(closeTime * 1000);
+  return `Closes ${d.toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC" })} UTC`;
+}
+
+/** Price of a combo: decimal odds and implied chance. */
+export function comboPrice(c: Cluster, set: OutcomeSet): { p: number; odds: number | null } {
+  const p = setPrice(statePrices(c.base, c.lean, c.valid), set);
+  return { p, odds: p > 0 ? 1 / p : null };
+}
+
+/** Where the full app opens this combo in its bet slip. */
+export function appComboUrl(app: string, link: ComboLink): string {
+  return `${app.replace(/\/$/, "")}/#/c/${link.cluster}/${link.set.toHex()}${link.amount ? `/${link.amount}` : ""}`;
+}
+
 /** Solana Actions GET body for a combo link. */
-export function describeAction(base: string, link: ComboLink, c: Cluster, legNames: string[], now: number) {
-  const prices = statePrices(c.base, c.lean, c.valid);
-  const p = setPrice(prices, link.set);
-  const what = link.set.describe(legNames, c.valid);
-  const odds = p > 0 ? (1 / p).toFixed(2) : "-";
+export function describeAction(base: string, link: ComboLink, c: Cluster, info: MarketInfo, now: number, app?: string) {
+  const { p, odds } = comboPrice(c, link.set);
+  const picks = pickLabels(link.set, c, info.legs);
   const open = c.statusName === "open" && now < c.closeTime;
+  const kind = picks.length > 1 ? `${picks.length}-pick combo` : "Single";
   return {
     type: "action",
-    icon: new URL("/icon.svg", base).toString(),
-    title: what,
-    description: `${(p * 100).toFixed(1)}% implied, pays ${odds}x. One vault prices every combination of these legs, so correlated picks are priced together instead of multiplied.`,
-    label: "Buy combo",
-    ...(open ? {} : { disabled: true, error: { message: "Trading on this combo has closed." } }),
+    icon: comboCardUrl(base, link),
+    title: picks.join(" + "),
+    description: `${info.name} · ${info.category}. ${kind} at ${odds ? odds.toFixed(2) + "×" : "-"} (${(p * 100).toFixed(1)}% chance). One pool prices every combination of these picks, so related picks are priced together instead of multiplied. Devnet beta, test USDC only.`,
+    label: "Bet",
+    ...(open ? {} : { disabled: true, error: { message: "Betting on this combo has closed." } }),
     links: {
       actions: [
         ...STAKES.map((s) => ({ type: "transaction", label: `$${s}`, href: hrefFor(base, link, String(s)) })),
         {
           type: "transaction",
-          label: "Buy",
+          label: "Bet",
           href: hrefFor(base, link, "{amount}"),
-          parameters: [{ type: "number", name: "amount", label: "Stake in USDC", required: true, min: 1 }],
+          parameters: [{ type: "number", name: "amount", label: "Stake in test USDC", required: true, min: 1 }],
         },
+        ...(app ? [{ type: "external-link", label: "Open in app", href: appComboUrl(app, link) }] : []),
       ],
     },
   };

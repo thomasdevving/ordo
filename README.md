@@ -65,8 +65,8 @@ Every layer talks to Solana through its own libraries; nothing goes through a ce
 | `services/keeper` | Closes at kickoff, resolves or voids, walks the base toward fresh prices within the update bound. |
 | `services/indexer` | Follows program transactions; HTTP API for clusters, trades, positions, LP P&L and beta stats. |
 | `services/relayer` | Copies mainnet DFlow ledgers onto the devnet mirror. |
-| `services/blinks` | Solana Actions server: every shared combo is a Blink that buys it. |
-| `app` | Demo: market board with "Make it a combo", heat map, positions and cash-out, solvency, LP view, Blink share, embeddable widget. |
+| `services/blinks` | Solana Actions server: every shared combo is a Blink that buys it, with a share page and a PNG preview card for X and chat apps. |
+| `app` | Sportsbook: market board, combo bet slip, one-step start (connect, get test USDC, starter combo), share a slip as a Blink, my bets with cash-out and claims, practice mode. |
 | `scripts` | Surfpool settlement replay (Wolves 2–2 Arsenal) and devnet beta setup. |
 | `reference` | Python reference model, back-tests and benchmarks; bit-exact mirror of the onchain math. |
 

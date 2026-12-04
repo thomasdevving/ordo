@@ -1,4 +1,5 @@
-import { actionUrl, blinkUrl, OutcomeSet, parseActionUrl, type ComboLink } from "@predictorial/sdk";
+import { actionUrl, OutcomeSet, parseActionUrl, sharePageUrl, type ComboLink } from "@predictorial/sdk";
+import { BLINKS_URL } from "../config";
 import type { Address, LegInfo } from "./engine";
 
 export type Pick = "yes" | "no" | null;
@@ -9,7 +10,7 @@ export interface Selection {
   custom?: OutcomeSet;
 }
 
-export const SHARE_BASE = "https://combos.example";
+export const SHARE_BASE = BLINKS_URL;
 
 export function emptySelection(numLegs: number): Selection {
   return { picks: new Array<Pick>(numLegs).fill(null) };
@@ -72,7 +73,7 @@ export function selectionLabel(sel: Selection, legs: LegInfo[], set: OutcomeSet,
 
 export function shareLinks(cluster: Address, set: OutcomeSet, amount?: number, ref?: Address) {
   const link: ComboLink = { cluster, set, ...(amount && amount > 0 ? { amount: Math.round(amount) } : {}), ...(ref ? { ref } : {}) };
-  return { action: actionUrl(SHARE_BASE, link), blink: blinkUrl(SHARE_BASE, link) };
+  return { action: actionUrl(SHARE_BASE, link), blink: sharePageUrl(SHARE_BASE, link) };
 }
 
 /** Parse a pasted link: an action URL, a solana-action: URI or a dial.to link. */

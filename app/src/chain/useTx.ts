@@ -35,14 +35,20 @@ export function useChainVersion(): number {
   return v;
 }
 
-/** Test USDC balance in base units; null when the wallet has no USDC account yet. */
-export function useUsdcBalance(owner: string | null | undefined): { balance: bigint | null; loading: boolean } {
+/**
+ * Test USDC balance in base units; null when the wallet has no USDC account yet.
+ * `checked` is the owner the last finished read was for, so callers can tell
+ * "no account" apart from "not read yet".
+ */
+export function useUsdcBalance(owner: string | null | undefined): { balance: bigint | null; loading: boolean; checked: string | null } {
   const version = useChainVersion();
   const [balance, setBalance] = useState<bigint | null>(null);
   const [loading, setLoading] = useState(false);
+  const [checked, setChecked] = useState<string | null>(null);
   useEffect(() => {
     if (!owner) {
       setBalance(null);
+      setChecked(null);
       return;
     }
     let live = true;
@@ -51,12 +57,16 @@ export function useUsdcBalance(owner: string | null | undefined): { balance: big
       .then((ata) => rpc.getTokenAccountBalance(ata, { commitment: "confirmed" }).send())
       .then((r) => live && setBalance(BigInt(r.value.amount)))
       .catch(() => live && setBalance(null))
-      .finally(() => live && setLoading(false));
+      .finally(() => {
+        if (!live) return;
+        setLoading(false);
+        setChecked(owner);
+      });
     return () => {
       live = false;
     };
   }, [owner, version]);
-  return { balance, loading };
+  return { balance, loading, checked };
 }
 
 export type TxPhase = "idle" | "preparing" | "review" | "signing" | "confirming" | "done";

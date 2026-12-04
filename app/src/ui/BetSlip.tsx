@@ -11,6 +11,7 @@ import { odds } from "../data/markets";
 import { hasPicks, naivePrice, selectionLabel, type Pick } from "../sim/combo";
 import { marginals, type Sim } from "../sim/engine";
 import { usdc } from "../format";
+import { ShareSlip } from "../components/ShareSlip";
 import { WalletButton } from "../components/WalletButton";
 
 export interface SlipPool {
@@ -185,7 +186,10 @@ function SlipBody({ pool, sim, picks, onRemove, stake, onStake, onPracticeBuy, p
           {practiceMsg && <p className="note ok">{practiceMsg}</p>}
         </>
       ) : (
-        <LivePlace sim={sim} set={set} label={label} quote={quote} stake={amount} faucet={faucet} onPlaced={onPlaced} />
+        <>
+          <LivePlace sim={sim} set={set} label={label} quote={quote} stake={amount} faucet={faucet} onPlaced={onPlaced} />
+          {!set.isEmpty() && <ShareSlip key={`${pool.address}:${set.toHex()}`} cluster={pool.address} set={set} stake={Number(stake) || null} label={label} odds={odds(joint)} />}
+        </>
       )}
     </div>
   );

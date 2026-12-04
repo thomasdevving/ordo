@@ -8,8 +8,10 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@expo-google-fonts/manrope": "0.4.3",
     "@predictorial/sdk": "workspace:*",
     "@predictorial/service-common": "workspace:*",
+    "@resvg/resvg-js": "2.6.2",
     "@solana/kit": "5.5.1"
   },
   "devDependencies": {

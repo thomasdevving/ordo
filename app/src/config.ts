@@ -7,3 +7,5 @@ export const RPC_URL = env.VITE_RPC_URL ?? "https://api.devnet.solana.com";
 export const FAUCET_URL = (env.VITE_FAUCET_URL ?? "").replace(/\/$/, "");
 /** Beta USDC on devnet (6 decimals). */
 export const USDC_MINT = env.VITE_USDC_MINT ?? "6w9qAX6stRSris9znvsyfSsCxM6iWvtzcCyZqgiiyckU";
+/** Solana Actions server that turns a shared combo into a Blink. */
+export const BLINKS_URL = (env.VITE_BLINKS_URL ?? "https://blinks-production-1a751929.up.railway.app").replace(/\/$/, "");

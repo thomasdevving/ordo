@@ -23,15 +23,38 @@ export function actionUrl(base: string, link: ComboLink): string {
 }
 
 /** dial.to style interstitial that renders the Blink on X and elsewhere. */
-export function blinkUrl(base: string, link: ComboLink): string {
-  return `https://dial.to/?action=${encodeURIComponent("solana-action:" + actionUrl(base, link))}`;
+export function blinkUrl(base: string, link: ComboLink, cluster: "devnet" | "mainnet" = "devnet"): string {
+  return `https://dial.to/?action=${encodeURIComponent("solana-action:" + actionUrl(base, link))}&cluster=${cluster}`;
 }
 
-/** Reads an action URL, a `solana-action:` link or a dial.to link wrapping one. */
+/** Preview image of a combo, served next to the action: a square PNG, or the 1200×630 link preview. */
+export function comboCardUrl(base: string, link: Pick<ComboLink, "cluster" | "set">, kind: "card" | "og" = "card"): string {
+  const u = new URL(`api/actions/combo/${kind}.png`, base.endsWith("/") ? base : base + "/");
+  u.searchParams.set("cluster", link.cluster);
+  u.searchParams.set("set", link.set.toHex());
+  return u.toString();
+}
+
+/**
+ * The link people share: a page on the Actions server that Blink-aware wallets
+ * unfurl into the Blink (via its actions.json), that X and chat apps preview
+ * with the combo card, and that sends everyone else to the app.
+ */
+export function sharePageUrl(base: string, link: ComboLink): string {
+  const u = new URL("combo", base.endsWith("/") ? base : base + "/");
+  u.searchParams.set("cluster", link.cluster);
+  u.searchParams.set("set", link.set.toHex());
+  if (link.amount) u.searchParams.set("amount", String(link.amount));
+  if (link.ref) u.searchParams.set("ref", link.ref);
+  return u.toString();
+}
+
+/** Reads an action URL, a `solana-action:` link, a dial.to link or a share page link. */
 export function parseActionUrl(url: string): ComboLink {
   let u = new URL(url.replace(/^solana-action:/, ""));
   const inner = u.searchParams.get("action");
-  if (inner && !u.searchParams.get("cluster")) u = new URL(inner.replace(/^solana-action:/, ""));
+  // dial.to links carry the action in ?action= (and their own ?cluster=devnet).
+  if (inner && !u.searchParams.get("set")) u = new URL(inner.replace(/^solana-action:/, ""));
   const cluster = u.searchParams.get("cluster");
   const set = u.searchParams.get("set");
   if (!cluster || !set || set.length !== 64) throw new Error("not a combo action url");

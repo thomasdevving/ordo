@@ -105,6 +105,39 @@ export class OutcomeSet {
     return new OutcomeSet(w);
   }
 
+  /**
+   * The legs this set pins down, as picks: true for YES, false for NO, null when
+   * the set allows both or it is a NO that another pick already implies. Null overall when
+   * the set is not a plain combo of legs.
+   */
+  picks(numLegs: number, valid?: OutcomeSet): (boolean | null)[] | null {
+    const validSet = (valid ?? OutcomeSet.full(1 << numLegs)).and(OutcomeSet.full(1 << numLegs));
+    const mine = this.and(validSet);
+    const states = mine.states(1 << numLegs);
+    if (states.length === 0) return null;
+    const out: (boolean | null)[] = [];
+    const conds: Record<number, boolean> = {};
+    for (let i = 0; i < numLegs; i++) {
+      const vals = new Set(states.map((w) => (w >> i) & 1));
+      out.push(vals.size === 1 ? vals.has(1) : null);
+      if (vals.size === 1) conds[i] = vals.has(1);
+    }
+    if (Object.keys(conds).length === 0) return null;
+    if (!OutcomeSet.combo(numLegs, conds, validSet).equals(mine)) return null;
+    // Drop NO picks the others already imply, e.g. "Liverpool don't win" next to
+    // "Chelsea win". YES picks stay: they are what the bettor chose.
+    for (let i = 0; i < numLegs; i++) {
+      if (out[i] !== false || Object.keys(conds).length === 1) continue;
+      const rest = { ...conds };
+      delete rest[i];
+      if (OutcomeSet.combo(numLegs, rest, validSet).equals(mine)) {
+        delete conds[i];
+        out[i] = null;
+      }
+    }
+    return out;
+  }
+
   /** Short human description against leg names, e.g. "Arsenal win AND over 2.5". */
   describe(legNames: string[], valid?: OutcomeSet): string {
     const n = legNames.length;

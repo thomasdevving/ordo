@@ -7,7 +7,9 @@ export type Route =
   | { page: "market"; address: string }
   | { page: "bets" }
   | { page: "practice" }
-  | { page: "how" };
+  | { page: "how" }
+  /** A shared combo: loads it into the slip, then opens the game. */
+  | { page: "combo"; cluster: string; set: string; amount?: number };
 
 export function parseRoute(hash: string): Route {
   const parts = hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
@@ -24,6 +26,10 @@ export function parseRoute(hash: string): Route {
       return { page: "practice" };
     case "how":
       return { page: "how" };
+    case "c":
+      return parts[1] && /^[0-9a-f]{64}$/i.test(parts[2] ?? "")
+        ? { page: "combo", cluster: parts[1], set: parts[2], ...(Number(parts[3]) > 0 ? { amount: Number(parts[3]) } : {}) }
+        : { page: "home" };
     case "sports":
       return { page: "home" };
     default:
@@ -39,6 +45,8 @@ export function href(r: Route): string {
       return r.live ? "#/live" : r.category ? `#/sport/${encodeURIComponent(r.category)}` : "#/sports";
     case "landing":
       return "#/";
+    case "combo":
+      return `#/c/${r.cluster}/${r.set}${r.amount ? `/${r.amount}` : ""}`;
     default:
       return `#/${r.page}`;
   }
