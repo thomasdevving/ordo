@@ -73,8 +73,9 @@
   overflow: hidden;
   display: grid;
   grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-  align-items: center;
-  gap: clamp(24px, 4vw, 64px);
+  grid-template-areas: "head ticket" "copy ticket";
+  grid-template-rows: auto 1fr;
+  column-gap: clamp(24px, 4vw, 64px);
   min-height: min(100svh, 980px);
   padding: 112px max(var(--gutter), calc((100vw - var(--wrap)) / 2 + var(--gutter))) 88px;
   background:
@@ -105,9 +106,24 @@
   background: linear-gradient(180deg, transparent, var(--ink-0));
 }
 
-.poster-bill {
+/* DOM order is head, ticket, copy, so focus and reading order match the one-column phone layout. */
+.poster-head {
+  grid-area: head;
+  align-self: end;
   min-width: 0;
   color: #fff;
+}
+
+.poster-copy {
+  grid-area: copy;
+  align-self: start;
+  min-width: 0;
+  color: #fff;
+}
+
+.poster .l-ticket {
+  grid-area: ticket;
+  align-self: center;
 }
 
 /* The bill line: league, date and the live countdown, set like a fight card. */
@@ -123,6 +139,24 @@
   text-transform: uppercase;
   letter-spacing: 0.02em;
   color: rgb(255 255 255 / 0.9);
+}
+
+.pl-seg {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.pl-seg > svg {
+  margin-right: 8px;
+}
+
+.pl-seg > b {
+  margin-left: 0.3em;
+}
+
+.pl-seg .poster-sep {
+  margin: 0 12px 0 0;
 }
 
 .poster-line b {
@@ -748,20 +782,25 @@
     padding-top: 100px;
     padding-bottom: 72px;
   }
-  /* The ticket's price belongs in the first view: on one column it follows the h1. */
-  .poster-bill {
-    display: contents;
-  }
-  .poster-names { order: 1; margin: 0; }
-  .poster-line { order: 2; margin-bottom: 0; font-size: 1.3rem; }
-  .poster .l-ticket { order: 3; }
-  .poster h1 { order: 4; }
-  .poster-sub { order: 5; margin: 0; }
-  .poster-actions { order: 6; }
+  /* One column in DOM order: names, bill line, ticket (price in the first view), then the copy. */
   .poster {
     grid-template-columns: minmax(0, 1fr);
-    gap: 18px;
-    align-items: start;
+    grid-template-areas: "head" "ticket" "copy";
+    grid-template-rows: auto;
+    row-gap: 18px;
+  }
+  .poster-names {
+    margin: 0;
+  }
+  .poster-line {
+    margin-bottom: 0;
+  }
+  .poster-copy {
+    display: grid;
+    gap: 14px;
+  }
+  .poster-sub {
+    margin: 0;
   }
   .pn-vs {
     margin: 4px 0 6px;
@@ -1134,7 +1173,6 @@
     position: sticky;
     bottom: 12px;
     z-index: 3;
-    order: 2;
   }
   .ls-slip {
     position: static;
@@ -1143,9 +1181,6 @@
     overflow: auto;
     gap: 10px;
     padding: 14px;
-  }
-  .ls-slip-top {
-    font-size: 1.3rem;
   }
   .ls-empty {
     padding: 14px;

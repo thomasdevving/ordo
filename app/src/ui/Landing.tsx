@@ -172,7 +172,7 @@ function Poster({
 
   return (
     <section className="poster" aria-labelledby="poster-title">
-      <div className="poster-bill">
+      <div className="poster-head">
         <div className="poster-names" aria-label={teams ? `${teams[0]} versus ${teams[1]}` : undefined}>
           <FitName className="pn pn-a">{lines[0]}</FitName>
           {teams && (
@@ -186,34 +186,23 @@ function Poster({
         <p className="poster-line">
           {market && teams ? (
             <>
-              <CategoryIcon category={market.category} size={20} />
-              <span>{market.category}</span>
-              <span className="poster-sep" aria-hidden />
-              <span>{kickoffClock(market.closeTime)}</span>
-              <span className="poster-sep" aria-hidden />
-              <span>
-                {startWord(market.category)} <b className="tnum">{countdown(market.closeTime - clock)}</b>
+              <span className="pl-seg">
+                <CategoryIcon category={market.category} size={20} />
+                {market.category}
+              </span>
+              <span className="pl-seg">
+                <span className="poster-sep" aria-hidden />
+                {kickoffClock(market.closeTime)}
+              </span>
+              <span className="pl-seg">
+                <span className="poster-sep" aria-hidden />
+                {startWord(market.category)}<b className="tnum">{countdown(market.closeTime - clock)}</b>
               </span>
             </>
           ) : (
             <span>{loading ? "Loading the games" : "Every game, every mix of picks"}</span>
           )}
         </p>
-
-        <h1 id="poster-title">Same-game combos, priced as one bet.</h1>
-        <p className="poster-sub">
-          Pick any mix of outcomes in one game. Predictorial prices the whole combo from one probability table built on Kalshi's lines, and you play with free test USDC on Solana
-          devnet.
-        </p>
-        <div className="poster-actions">
-          <a className="btn light big" href={APP}>
-            Open the app
-            <IconArrowRight size={18} aria-hidden />
-          </a>
-          <a className="btn ghost-light big" href="#/practice">
-            Try a practice game
-          </a>
-        </div>
       </div>
 
       {market && teams ? (
@@ -262,6 +251,23 @@ function Poster({
           {loading ? <span className="skeleton wide" /> : <p>New games open about three days before they start. Futures and practice are open any time.</p>}
         </div>
       )}
+
+      <div className="poster-copy">
+        <h1 id="poster-title">Same-game combos, priced as one bet.</h1>
+        <p className="poster-sub">
+          Pick any mix of outcomes in one game. Predictorial prices the whole combo from one probability table built on Kalshi's lines, and you play with free test USDC on Solana
+          devnet.
+        </p>
+        <div className="poster-actions">
+          <a className="btn light big" href={APP}>
+            Open the app
+            <IconArrowRight size={18} aria-hidden />
+          </a>
+          <a className="btn ghost-light big" href="#/practice">
+            Try a practice game
+          </a>
+        </div>
+      </div>
     </section>
   );
 }
