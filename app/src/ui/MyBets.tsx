@@ -84,7 +84,7 @@ function BetList({ account, markets, now }: { account: UiWalletAccount; markets:
   if (!rows.length)
     return (
       <Empty title="No bets yet">
-        Pick a game on the <a href="#/">home page</a> and place your first combo.
+        Pick a game on the <a href="#/sports">games page</a> and place your first combo.
       </Empty>
     );
 

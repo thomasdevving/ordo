@@ -2,6 +2,8 @@
 import { useEffect, useState } from "react";
 
 export type Route =
+  | { page: "landing" }
+  | { page: "landing-slip" }
   | { page: "home"; category?: string; live?: boolean }
   | { page: "market"; address: string }
   | { page: "bets" }
@@ -23,8 +25,12 @@ export function parseRoute(hash: string): Route {
       return { page: "practice" };
     case "how":
       return { page: "how" };
-    default:
+    case "sports":
       return { page: "home" };
+    case "landing-slip":
+      return { page: "landing-slip" };
+    default:
+      return { page: "landing" };
   }
 }
 
@@ -33,7 +39,9 @@ export function href(r: Route): string {
     case "market":
       return `#/m/${r.address}`;
     case "home":
-      return r.live ? "#/live" : r.category ? `#/sport/${encodeURIComponent(r.category)}` : "#/";
+      return r.live ? "#/live" : r.category ? `#/sport/${encodeURIComponent(r.category)}` : "#/sports";
+    case "landing":
+      return "#/";
     default:
       return `#/${r.page}`;
   }

@@ -38,6 +38,9 @@ import { GamePage, type GameView } from "./ui/GamePage";
 import { Empty, Home } from "./ui/Home";
 import { HowItWorks } from "./ui/HowItWorks";
 import { MyBets } from "./ui/MyBets";
+import { Mark } from "./ui/Mark";
+import { Landing } from "./ui/Landing";
+import { LandingSlip } from "./ui/LandingSlip";
 
 interface Slip {
   address: string | null;
@@ -124,6 +127,21 @@ export function App() {
 
   const slipCount = slip.picks.filter(Boolean).length;
 
+  if (route.page === "landing" || route.page === "landing-slip") {
+    const LandingPage = route.page === "landing" ? Landing : LandingSlip;
+    return (
+      <LandingPage
+        markets={markets}
+        error={error}
+        now={now}
+        onBetCombo={(m, picks) => {
+          setLiveSlip({ address: m.address, picks });
+          window.location.hash = href({ page: "market", address: m.address });
+        }}
+      />
+    );
+  }
+
   return (
     <div className={`shell ${slipCount ? "with-picks" : ""}`}>
       <Sidebar route={route} counts={counts} open={drawer} onClose={() => setDrawer(false)} />
@@ -157,7 +175,7 @@ export function App() {
               />
             ) : markets ? (
               <Empty title="Market not found">
-                It may have settled and been removed. <a href="#/">Back to all games</a>
+                It may have settled and been removed. <a href="#/sports">Back to all games</a>
               </Empty>
             ) : (
               <div className="skeleton-card game-skel" />
@@ -356,7 +374,7 @@ function TopBar({ query, onQuery, onMenu, route }: { query: string; onQuery: (q:
           value={query}
           onChange={(e) => {
             onQuery(e.target.value);
-            if (route.page !== "home" && e.target.value) window.location.hash = "#/";
+            if (route.page !== "home" && e.target.value) window.location.hash = "#/sports";
           }}
           aria-label="Search markets"
         />
@@ -415,23 +433,5 @@ function FaucetButton({ compact, hero, block }: { compact?: boolean; hero?: bool
         </span>
       )}
     </span>
-  );
-}
-
-/** Brand mark: three picks joining into one bet. */
-function Mark() {
-  return (
-    <svg className="mark" width="30" height="30" viewBox="0 0 32 32" aria-hidden>
-      <defs>
-        <linearGradient id="mk" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#a58bff" />
-          <stop offset="1" stopColor="#6a2cf5" />
-        </linearGradient>
-      </defs>
-      <rect width="32" height="32" rx="9" fill="url(#mk)" />
-      <path d="M8 9.5h6.5M8 16h9M8 22.5h6.5" stroke="#fff" strokeOpacity=".55" strokeWidth="2.4" strokeLinecap="round" />
-      <path d="M14.5 9.5 21 16l-6.5 6.5M17 16h4" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" fill="none" />
-      <circle cx="23.5" cy="16" r="2.6" fill="#fff" />
-    </svg>
   );
 }
