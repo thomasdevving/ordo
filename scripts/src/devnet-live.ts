@@ -197,6 +197,8 @@ if (cmd === "setup") {
   check(after[0] > before[0] + 0.01, `leg 1 moved from ${before[0].toFixed(3)} to ${after[0].toFixed(3)}`);
   check(live!.freshAt >= stampBefore, "the reprice also stamped the price fresh");
   await buy(2, OutcomeSet.fromStates([0]), "in-play bet at the new price", 1);
+  // Held to the end: Leg 1 YES (states 1 and 3) wins once Leg 1 settles YES.
+  await buy(3, OutcomeSet.fromStates([1, 3]), "in-play bet on Leg 1 YES, held to settlement", 1);
 
   // Cash out the first in-play bet.
   const v = await loadWalletView(conn.rpc, addr, trader.address);
@@ -260,11 +262,25 @@ if (cmd === "setup") {
   check(c.statusName === "settled" && c.realizedState === 1, "settled on Leg 1 YES, Leg 2 NO");
   const v = await loadWalletView(conn.rpc, addr, trader.address);
   const { planClaim } = await import("../../app/src/chain/onchain");
-  for (const p of v.positions.filter((p) => p.position.outcomeSet.contains(1))) {
+  const winners = v.positions.filter((p) => p.position.outcomeSet.contains(1) && p.position.shares > 0n);
+  check(winners.length > 0, `the trader holds ${winners.length} winning in-play position(s)`);
+  const token = await associatedTokenAddress(trader.address, c.mint);
+  const balance = async () => BigInt((await conn.rpc.getTokenAccountBalance(token, { commitment: "confirmed" }).send()).value.amount);
+  for (const p of winners) {
+    const before = await balance();
     const pc = await planClaim({ signer: trader, clusterAddress: addr, cluster: v.cluster, live: v.live, config: v.config, now: now() }, p.position, "claim");
     await record("winning in-play bet claimed", "claim", trader, pc.instructions);
+    const paid = (await balance()) - before;
+    check(paid === p.position.shares, `the claim paid ${Number(paid) / 1e6} USDC, one per winning share`);
   }
   check((await fetchPositions(conn.rpc, trader.address)).every((p) => p.position.cluster !== addr || !p.position.outcomeSet.contains(1) || p.position.shares === 0n), "winning positions paid out");
+  const losers = (await fetchPositions(conn.rpc, trader.address)).filter((p) => p.position.cluster === addr && p.position.shares > 0n);
+  if (losers.length) {
+    const before = await balance();
+    const pc = await planClaim({ signer: trader, clusterAddress: addr, cluster: v.cluster, live: v.live, config: v.config, now: now() }, losers[0].position, "losing position");
+    await record("losing bet closed, nothing paid", "claim", trader, pc.instructions);
+    check((await balance()) === before, "a losing position pays nothing");
+  }
   log("live-e2e", "done", { receipts: state.receipts.length, checks: state.checks.length });
 } else {
   console.error("usage: live <setup|play|end|finish>");

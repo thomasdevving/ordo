@@ -2,17 +2,31 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useWalletAccountTransactionSendingSigner } from "@solana/react";
 import type { UiWalletAccount } from "@wallet-standard/react";
 import { IconChevronUp, IconExternalLink, IconTicket, IconTrash, IconX } from "@tabler/icons-react";
-import type { OutcomeSet, Quote } from "@predictorial/sdk";
+import type { OutcomeSet, Position, Quote } from "@predictorial/sdk";
 import { useComboQuote } from "../components/ComboSlip";
-import { explorerTx, planBuy } from "../chain/onchain";
+import { explorerTx, planBuy, planEdit, planRoll } from "../chain/onchain";
 import { CHAIN, explainSimulation, useDevnetAccount, useTx, useUsdcBalance } from "../chain/useTx";
 import { RPC_URL } from "../config";
 import { odds } from "../data/markets";
+import { loadPool } from "../data/pool";
 import { hasPicks, naivePrice, selectionLabel, type Pick } from "../sim/combo";
-import { marginals, type Sim } from "../sim/engine";
+import { marginals, quoteCashOut, type Sim } from "../sim/engine";
 import { usdc } from "../format";
 import { ShareSlip } from "../components/ShareSlip";
 import { WalletButton } from "../components/WalletButton";
+
+/**
+ * Money a slip moves instead of new stake: an open bet being swapped for new
+ * picks in the same game, or a winning bet's payout rolled into another game.
+ */
+export interface Carry {
+  kind: "edit" | "roll";
+  position: Position;
+  /** The bet it comes from, in words. */
+  label: string;
+  /** That bet's game. */
+  game: string;
+}
 
 export interface SlipPool {
   mode: "live" | "practice";
@@ -34,6 +48,8 @@ interface Props {
   /** Rendered when the wallet has no test USDC. */
   faucet: ReactNode;
   onPlaced: () => void;
+  carry: Carry | null;
+  onDropCarry: () => void;
 }
 
 export function BetSlip(props: Props) {
@@ -71,6 +87,7 @@ export function BetSlip(props: Props) {
             <IconX size={18} />
           </button>
         </header>
+        {props.carry && <CarryNote carry={props.carry} onDrop={props.onDropCarry} empty={!pool || count === 0} />}
         {!pool || count === 0 ? (
           <div className="slip-empty">
             <IconTicket size={36} stroke={1.25} aria-hidden />
@@ -87,9 +104,36 @@ export function BetSlip(props: Props) {
   );
 }
 
-function SlipBody({ pool, sim, picks, onRemove, stake, onStake, onPracticeBuy, practiceBalance, faucet, onPlaced }: Props & { pool: SlipPool; sim: Sim }) {
+function CarryNote({ carry, onDrop, empty }: { carry: Carry; onDrop: () => void; empty: boolean }) {
+  return (
+    <div className="carry" role="status">
+      <b>{carry.kind === "edit" ? "Editing your bet" : `Rolling ${usdc(carry.position.shares)} in winnings`}</b>
+      <p>
+        {carry.label} <span className="muted">· {carry.game}</span>
+      </p>
+      {empty && <p className="fine">{carry.kind === "edit" ? "Pick the new legs for this game." : "Pick any open game and build the combo to roll into."}</p>}
+      <button type="button" className="link-btn" onClick={onDrop}>
+        {carry.kind === "edit" ? "Keep my bet as it is" : "Don't roll"}
+      </button>
+    </div>
+  );
+}
+
+/** What a carried bet brings to the slip, in USDC, when it can be moved right now. */
+function carriedAmount(carry: Carry | null, sim: Sim): { amount: bigint | null; why: string | null } {
+  if (!carry) return { amount: null, why: null };
+  if (carry.kind === "roll") return { amount: carry.position.shares, why: null };
+  if (carry.position.cluster !== sim.address) return { amount: null, why: "An edit stays in the same game. Go back to that game, or keep your bet." };
+  const q = quoteCashOut(sim, { owner: "you", set: carry.position.outcomeSet, shares: carry.position.shares, netCost: carry.position.netCost, feesPaid: carry.position.feesPaid });
+  return q.ok ? { amount: q.total, why: null } : { amount: null, why: q.reason ?? "This bet can't be cashed out right now." };
+}
+
+function SlipBody({ pool, sim, picks, onRemove, stake, onStake, onPracticeBuy, practiceBalance, faucet, onPlaced, carry: carryIn, onDropCarry }: Props & { pool: SlipPool; sim: Sim }) {
   const selection = { picks };
-  const { set, joint, naive, quote, error, amount } = useComboQuote(sim, selection, stake);
+  const carry = pool.mode === "live" ? carryIn : null;
+  const carried = carriedAmount(carry, sim);
+  const effectiveStake = carried.amount !== null ? (Number(carried.amount) / 1e6).toFixed(2) : stake;
+  const { set, joint, naive, quote, error, amount } = useComboQuote(sim, selection, effectiveStake);
   const label = selectionLabel(selection, sim.legs, set, sim.cluster.valid);
   const count = picks.filter(Boolean).length;
   const legP = marginals(sim);
@@ -136,20 +180,31 @@ function SlipBody({ pool, sim, picks, onRemove, stake, onStake, onPracticeBuy, p
         </div>
       )}
 
-      <label className="stake">
-        <span>Stake</span>
-        <div className="stake-input">
-          <input inputMode="decimal" value={stake} onChange={(e) => onStake(e.target.value)} placeholder="0.00" aria-label="Stake in test USDC" />
-          <small>USDC</small>
-        </div>
-      </label>
-      <div className="quick">
-        {[5, 10, 25, 100].map((v) => (
-          <button key={v} type="button" className={Number(stake) === v ? "on" : ""} onClick={() => onStake(String(v))}>
-            {v}
-          </button>
-        ))}
-      </div>
+      {carry ? (
+        <dl className="slip-sum carry-sum">
+          <div>
+            <dt>{carry.kind === "edit" ? "Moves from your bet" : "Winnings rolled"}</dt>
+            <dd>{carried.amount !== null ? usdc(carried.amount) : "–"}</dd>
+          </div>
+        </dl>
+      ) : (
+        <>
+          <label className="stake">
+            <span>Stake</span>
+            <div className="stake-input">
+              <input inputMode="decimal" value={stake} onChange={(e) => onStake(e.target.value)} placeholder="0.00" aria-label="Stake in test USDC" />
+              <small>USDC</small>
+            </div>
+          </label>
+          <div className="quick">
+            {[5, 10, 25, 100].map((v) => (
+              <button key={v} type="button" className={Number(stake) === v ? "on" : ""} onClick={() => onStake(String(v))}>
+                {v}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
 
       <dl className="slip-sum">
         <div>
@@ -170,7 +225,7 @@ function SlipBody({ pool, sim, picks, onRemove, stake, onStake, onPracticeBuy, p
           {amount !== null && `${usdc(amount - quote.total)} USDC stays in your wallet.`}
         </p>
       )}
-      {error && <p className="note warn">{error}</p>}
+      {carried.why ? <p className="note warn">{carried.why}</p> : error && <p className="note warn">{error}</p>}
 
       {pool.mode === "practice" ? (
         <>
@@ -187,7 +242,17 @@ function SlipBody({ pool, sim, picks, onRemove, stake, onStake, onPracticeBuy, p
         </>
       ) : (
         <>
-          <LivePlace sim={sim} set={set} label={label} quote={quote} stake={amount} faucet={faucet} onPlaced={onPlaced} />
+          <LivePlace
+            sim={sim}
+            set={set}
+            label={label}
+            quote={carried.why ? null : quote}
+            stake={amount}
+            faucet={faucet}
+            onPlaced={onPlaced}
+            carry={carried.why ? null : carry}
+            onCarried={onDropCarry}
+          />
           {!set.isEmpty() && <ShareSlip key={`${pool.address}:${set.toHex()}`} cluster={pool.address} set={set} stake={Number(stake) || null} label={label} odds={odds(joint)} />}
         </>
       )}
@@ -195,7 +260,19 @@ function SlipBody({ pool, sim, picks, onRemove, stake, onStake, onPracticeBuy, p
   );
 }
 
-function LivePlace(p: { sim: Sim; set: OutcomeSet; label: string; quote: Quote | null; stake: bigint | null; faucet: ReactNode; onPlaced: () => void }) {
+interface PlaceProps {
+  sim: Sim;
+  set: OutcomeSet;
+  label: string;
+  quote: Quote | null;
+  stake: bigint | null;
+  faucet: ReactNode;
+  onPlaced: () => void;
+  carry: Carry | null;
+  onCarried: () => void;
+}
+
+function LivePlace(p: PlaceProps) {
   const { account, wrongChain } = useDevnetAccount();
   if (wrongChain) return <p className="note warn">Switch your wallet to Solana devnet to bet. This beta uses test USDC only.</p>;
   if (!account)
@@ -208,16 +285,33 @@ function LivePlace(p: { sim: Sim; set: OutcomeSet; label: string; quote: Quote |
   return <Signed key={account.address} account={account} {...p} />;
 }
 
-function Signed({ account, sim, set, label, quote, stake, faucet, onPlaced }: { account: UiWalletAccount; sim: Sim; set: OutcomeSet; label: string; quote: Quote | null; stake: bigint | null; faucet: ReactNode; onPlaced: () => void }) {
+function Signed({ account, sim, set, label, quote, stake, faucet, onPlaced, carry, onCarried }: PlaceProps & { account: UiWalletAccount }) {
   const signer = useWalletAccountTransactionSendingSigner(account, CHAIN);
-  const tx = useTx(signer, onPlaced);
+  const [moved, setMoved] = useState<Carry | null>(null);
+  const tx = useTx(signer, () => {
+    onPlaced();
+    if (moved) onCarried();
+  });
   const { balance } = useUsdcBalance(account.address);
-  const short = quote && balance !== null && balance < quote.total;
+  // A carried bet pays for itself; only slippage can touch the wallet.
+  const short = !carry && quote && balance !== null && balance < quote.total;
+  const place = () => {
+    if (!quote) return;
+    setMoved(carry);
+    if (carry?.kind === "edit") return void tx.prepare(sim.address, (ctx) => planEdit(ctx, carry.position, set, carry.label, label));
+    if (carry?.kind === "roll")
+      return void tx.prepare(carry.position.cluster, async (ctx) => {
+        const to = await loadPool(sim.address, true);
+        if (!to) throw new Error("Could not read that game from devnet. Try again in a moment.");
+        return planRoll(ctx, carry.position, carry.label, { address: sim.address as never, cluster: to.cluster, live: to.live, set, label });
+      });
+    if (stake) void tx.prepare(sim.address, (ctx) => planBuy(ctx, set, stake, label));
+  };
 
   if (tx.phase === "done" && tx.signature)
     return (
       <div className="placed" role="status">
-        <b>Bet placed</b>
+        <b>{moved?.kind === "edit" ? "Bet updated" : moved?.kind === "roll" ? "Winnings rolled" : "Bet placed"}</b>
         <p>{label}</p>
         <div className="placed-links">
           <a href={explorerTx(RPC_URL, tx.signature)} target="_blank" rel="noreferrer">
@@ -244,7 +338,7 @@ function Signed({ account, sim, set, label, quote, stake, faucet, onPlaced }: { 
         {tx.pending.sim.ok ? <p className="note ok">Simulation passed. Your wallet will ask you to approve.</p> : <p className="note warn">{explainSimulation(tx.pending.sim)}</p>}
         <div className="review-actions">
           <button type="button" className="btn primary" disabled={!tx.pending.sim.ok || tx.phase !== "review"} onClick={() => void tx.approve()}>
-            {tx.phase === "signing" ? "Waiting for wallet…" : tx.phase === "confirming" ? "Confirming…" : "Sign and place bet"}
+            {tx.phase === "signing" ? "Waiting for wallet…" : tx.phase === "confirming" ? "Confirming…" : moved ? "Sign" : "Sign and place bet"}
           </button>
           <button type="button" className="btn ghost" disabled={tx.phase !== "review"} onClick={tx.reset}>
             Cancel
@@ -256,7 +350,7 @@ function Signed({ account, sim, set, label, quote, stake, faucet, onPlaced }: { 
 
   return (
     <>
-      {balance === null || balance === 0n ? (
+      {!carry && (balance === null || balance === 0n) ? (
         <div className="connect-cta">
           {faucet}
           <p className="fine">You need test USDC on devnet to place a bet.</p>
@@ -265,10 +359,20 @@ function Signed({ account, sim, set, label, quote, stake, faucet, onPlaced }: { 
         <button
           type="button"
           className="btn primary block"
-          disabled={!quote || !stake || !!short || tx.phase === "preparing"}
-          onClick={() => quote && stake && void tx.prepare(sim.address, (ctx) => planBuy(ctx, set, stake, label))}
+          disabled={!quote || (!carry && !stake) || !!short || tx.phase === "preparing"}
+          onClick={place}
         >
-          {tx.phase === "preparing" ? "Checking the price…" : short ? "Not enough test USDC" : quote ? `Place bet · ${usdc(quote.total)} USDC` : "Place bet"}
+          {tx.phase === "preparing"
+            ? "Checking the price…"
+            : short
+              ? "Not enough test USDC"
+              : carry?.kind === "edit"
+                ? "Swap my bet"
+                : carry?.kind === "roll"
+                  ? `Claim and roll${quote ? ` · ${usdc(quote.total)}` : ""}`
+                  : quote
+                    ? `Place bet · ${usdc(quote.total)} USDC`
+                    : "Place bet"}
         </button>
       )}
       {balance !== null && balance > 0n && <p className="fine">Balance {usdc(balance)} test USDC · max 1% price move</p>}

@@ -21,6 +21,7 @@ import {
   type TransactionSigner,
 } from "@solana/kit";
 import {
+  applyQuote,
   associatedTokenAddress,
   createSolanaRpc,
   fetchCluster,
@@ -180,6 +181,103 @@ export async function planCashOut(c: Ctx, position: Position, label: string, sli
     quote,
     instructions: [ix.setComputeUnitLimit(TRADE_CU), trade],
     summary: [`Cash out ${label}`, `Sell ${qty(position.shares)} shares`, `You receive at least ${money(limit)} USDC (quote ${money(quote.total)})`],
+  };
+}
+
+/** Two trades in one transaction need room for both. */
+export const EDIT_CU = 2 * TRADE_CU;
+
+/**
+ * The largest buy of `set` whose total (fees included) stays within `budget`.
+ * The fee grows with size, so the stake is scaled down until it fits.
+ */
+export function buyWithin(cluster: Cluster, set: OutcomeSet, budget: bigint, now: number, live: LiveMarket | null, config: Config): { stake: bigint; quote: Quote } {
+  const quoteFor = (stake: bigint) =>
+    quoteTrade(cluster, { set, side: "buy", quantity: stake, byAmount: true, now, vaultFeeBps: config.vaultFeeBps, integratorShareBps: config.integratorShareBps, live });
+  let stake = budget;
+  let quote = quoteFor(stake);
+  for (let i = 0; i < 6 && quote.ok && quote.total > budget; i++) {
+    stake = (stake * budget) / quote.total - 1n;
+    quote = quoteFor(stake);
+  }
+  if (quote.ok && quote.total > budget) throw new Error("couldn't fit the new bet inside the cash-out value");
+  return { stake, quote };
+}
+
+/**
+ * Swap a bet for new picks in the same game in one transaction: sell the whole
+ * position, then put what it fetches into the new outcome set. Both halves have
+ * a slippage guard, so the wallet never pays more than the slippage on top.
+ */
+export async function planEdit(c: Ctx, position: Position, newSet: OutcomeSet, oldLabel: string, newLabel: string, slippageBps = DEFAULT_SLIPPAGE_BPS): Promise<PlannedTx> {
+  if (newSet.equals(position.outcomeSet)) throw new Error("these are the picks you already have");
+  const common = { now: c.now, vaultFeeBps: c.config.vaultFeeBps, integratorShareBps: c.config.integratorShareBps, live: c.live };
+  const sell = quoteTrade(c.cluster, { ...common, set: position.outcomeSet, side: "sell", quantity: position.shares, byAmount: false, held: position.shares });
+  if (!sell.ok) throw new Error(sell.reason ?? "this bet can't be cashed out right now");
+  if (sell.shares !== -position.shares) throw new Error("the pool can only take part of this bet back right now, so it can't be swapped in one go");
+  const floor = (sell.total * BigInt(10_000 - slippageBps)) / 10_000n;
+  const after = applyQuote(c.cluster, position.outcomeSet, sell);
+  const { stake, quote } = buyWithin(after, newSet, sell.total, c.now, c.live, c.config);
+  if (!quote.ok) throw new Error(quote.reason ?? "the new picks can't be bet right now");
+  const limit = (quote.total * BigInt(10_000 + slippageBps)) / 10_000n;
+  const base = { trader: c.signer, cluster: c.clusterAddress, traderToken: await tokenAccount(c.signer.address, c.cluster.mint), treasury: c.config.treasury, mint: c.cluster.mint, live: c.cluster.live };
+  const out = await ix.trade({ ...base, set: position.outcomeSet, side: "sell", byAmount: false, quantity: position.shares, limit: floor });
+  const into = await ix.trade({ ...base, set: newSet, side: "buy", byAmount: true, quantity: stake, limit });
+  return {
+    quote,
+    instructions: [ix.setComputeUnitLimit(EDIT_CU), out, into],
+    summary: [
+      `Swap ${oldLabel}`,
+      `for ${newLabel}`,
+      `Cash out ${money(sell.total)} and put ${money(quote.total)} into the new picks`,
+      `New bet: ${qty(quote.shares)} shares, pays ${money(quote.shares)} if it lands`,
+      `Your wallet covers at most ${money(limit > floor ? limit - floor : 0n)} of price movement (${slippageBps / 100}% each way)`,
+    ],
+  };
+}
+
+/** Where a roll puts the winnings. */
+export interface RollTarget {
+  address: Address;
+  cluster: Cluster;
+  live: LiveMarket | null;
+  set: OutcomeSet;
+  label: string;
+}
+
+/**
+ * Claim a winning bet and put the winnings straight into a bet on another game,
+ * in one transaction. The new bet's total stays within the payout.
+ */
+export async function planRoll(c: Ctx, position: Position, label: string, to: RollTarget, slippageBps = DEFAULT_SLIPPAGE_BPS): Promise<PlannedTx> {
+  if (c.cluster.statusName !== "settled" || !position.outcomeSet.contains(c.cluster.realizedState)) throw new Error("only a winning bet can be rolled");
+  const payout = position.shares;
+  const { stake, quote } = buyWithin(to.cluster, to.set, payout, c.now, to.live, c.config);
+  if (!quote.ok) throw new Error(quote.reason ?? "that bet can't be placed right now");
+  const limit = (quote.total * BigInt(10_000 + slippageBps)) / 10_000n;
+  const claim = await ix.claim({ owner: c.signer, cluster: c.clusterAddress, set: position.outcomeSet, ownerToken: await tokenAccount(c.signer.address, c.cluster.mint), mint: c.cluster.mint });
+  const buy = await ix.trade({
+    trader: c.signer,
+    cluster: to.address,
+    set: to.set,
+    side: "buy",
+    byAmount: true,
+    quantity: stake,
+    limit,
+    traderToken: await tokenAccount(c.signer.address, to.cluster.mint),
+    treasury: c.config.treasury,
+    mint: to.cluster.mint,
+    live: to.cluster.live,
+  });
+  return {
+    quote,
+    instructions: [ix.setComputeUnitLimit(TRADE_CU), claim, buy],
+    summary: [
+      `Claim ${money(payout)} from ${label}`,
+      `Roll ${money(quote.total)} into ${to.label}`,
+      `New bet: ${qty(quote.shares)} shares, pays ${money(quote.shares)} if it lands`,
+      ...(payout > quote.total ? [`${money(payout - quote.total)} stays in your wallet`] : []),
+    ],
   };
 }
 

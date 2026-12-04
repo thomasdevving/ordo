@@ -35,7 +35,7 @@ import { emptySelection, type Pick, type Selection } from "./sim/combo";
 import { createDemoSim } from "./sim/demo";
 import { applyQuote, cashOut, crowdFlow, isOpen, marginals, setClock, settle, walletOf, YOU, type Sim } from "./sim/engine";
 import { shares, usdc } from "./format";
-import { BetSlip, type SlipPool } from "./ui/BetSlip";
+import { BetSlip, type Carry, type SlipPool } from "./ui/BetSlip";
 import { CategoryIcon, compactUsd, Money, StatePill } from "./ui/bits";
 import { GamePage, type GameView } from "./ui/GamePage";
 import { Empty, Home } from "./ui/Home";
@@ -48,6 +48,8 @@ import { featuredMarket, featuredPicks } from "./ui/Hero";
 interface Slip {
   address: string | null;
   picks: Pick[];
+  /** A bet being swapped or winnings being rolled through this slip. */
+  carry?: Carry | null;
 }
 
 const FAUCET_AMOUNT = "1,000";
@@ -127,11 +129,12 @@ export function App() {
         if (s.address && s.picks.some(Boolean)) setNotice(`New slip for ${title}. Combos are priced inside one game.`);
         const picks: Pick[] = new Array(numLegs).fill(null);
         picks[leg] = side;
-        return { address, picks };
+        // Winnings can roll into any game; an edit belongs to its own game.
+        return { address, picks, carry: s.carry?.kind === "roll" ? s.carry : null };
       }
       const picks = [...s.picks];
       picks[leg] = picks[leg] === side ? null : side;
-      return { address, picks };
+      return { ...s, address, picks };
     });
   };
   const pickMarket = (m: Market, leg: number, side: "yes" | "no" = "yes") => pick(m.address, m.legs.length, leg, side, displayName(m));
@@ -213,7 +216,16 @@ export function App() {
             ) : (
               <div className="skeleton-card game-skel" />
             ))}
-          {route.page === "bets" && <MyBets markets={markets} now={now} />}
+          {route.page === "bets" && (
+            <MyBets
+              markets={markets}
+              now={now}
+              onCarry={(carry, picks) => {
+                setLiveSlip({ address: carry.kind === "edit" ? carry.position.cluster : null, picks: picks ?? [], carry });
+                window.location.hash = carry.kind === "edit" ? `#/m/${carry.position.cluster}` : "#/sports";
+              }}
+            />
+          )}
           {route.page === "practice" && (
             <GamePage
               view={practiceView(practice)}
@@ -269,6 +281,8 @@ export function App() {
         picks={slip.picks}
         onRemove={(i) => setSlip((s) => ({ ...s, picks: s.picks.map((p, j) => (j === i ? null : p)) }))}
         onClear={() => setSlip({ address: null, picks: [] })}
+        carry={inPractice ? null : (liveSlip.carry ?? null)}
+        onDropCarry={() => setLiveSlip((s) => ({ ...s, carry: null }))}
         stake={stake}
         onStake={setStake}
         onPracticeBuy={practiceBuy}

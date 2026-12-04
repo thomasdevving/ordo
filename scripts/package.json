@@ -10,7 +10,8 @@
     "admin": "tsx src/admin.ts",
     "oracles": "tsx src/register-oracles.ts",
     "lifecycle": "tsx src/devnet-lifecycle.ts",
-    "live": "tsx src/devnet-live.ts"
+    "live": "tsx src/devnet-live.ts",
+    "carry": "tsx src/devnet-carry.ts"
   },
   "dependencies": {
     "@predictorial/sdk": "workspace:*",

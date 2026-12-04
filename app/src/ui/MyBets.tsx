@@ -9,7 +9,8 @@ import { CHAIN, explainSimulation, useChainVersion, useDevnetAccount, useTx } fr
 import { RPC_URL } from "../config";
 import { displayName, odds, phaseOf, type Market } from "../data/markets";
 import { legsOf, loadPool, rpc, simFromMarket, type PoolAccounts } from "../data/pool";
-import { selectionFromSet } from "../sim/combo";
+import { selectionFromSet, type Pick } from "../sim/combo";
+import type { Carry } from "./BetSlip";
 import { isOpen, priceOf, quoteCashOut } from "../sim/engine";
 import { usdc } from "../format";
 import { WalletButton } from "../components/WalletButton";
@@ -23,7 +24,9 @@ interface Row {
   pool: PoolAccounts | null;
 }
 
-export function MyBets({ markets, now }: { markets: Market[] | null; now: number }) {
+type OnCarry = (carry: Carry, picks: Pick[] | null) => void;
+
+export function MyBets({ markets, now, onCarry }: { markets: Market[] | null; now: number; onCarry: OnCarry }) {
   const { account, wrongChain } = useDevnetAccount();
   return (
     <div className="bets">
@@ -36,12 +39,12 @@ export function MyBets({ markets, now }: { markets: Market[] | null; now: number
           <WalletButton />
         </div>
       )}
-      {account && <BetList key={account.address} account={account} markets={markets} now={now} />}
+      {account && <BetList key={account.address} account={account} markets={markets} now={now} onCarry={onCarry} />}
     </div>
   );
 }
 
-function BetList({ account, markets, now }: { account: UiWalletAccount; markets: Market[] | null; now: number }) {
+function BetList({ account, markets, now, onCarry }: { account: UiWalletAccount; markets: Market[] | null; now: number; onCarry: OnCarry }) {
   const version = useChainVersion();
   const [rows, setRows] = useState<Row[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -126,6 +129,7 @@ function BetList({ account, markets, now }: { account: UiWalletAccount; markets:
             now={now}
             busy={tx.phase === "preparing" && acting === r.address}
             disabled={tx.phase !== "idle" && tx.phase !== "done"}
+            onCarry={onCarry}
             onAct={(kind, label) => {
               setActing(r.address);
               void tx.prepare(r.position.cluster, (ctx) => (kind === "cashout" ? planCashOut(ctx, r.position, label) : planClaim(ctx, r.position, label)));
@@ -137,7 +141,21 @@ function BetList({ account, markets, now }: { account: UiWalletAccount; markets:
   );
 }
 
-function BetRow({ row, now, busy, disabled, onAct }: { row: Row; now: number; busy: boolean; disabled: boolean; onAct: (kind: "cashout" | "claim", label: string) => void }) {
+function BetRow({
+  row,
+  now,
+  busy,
+  disabled,
+  onAct,
+  onCarry,
+}: {
+  row: Row;
+  now: number;
+  busy: boolean;
+  disabled: boolean;
+  onAct: (kind: "cashout" | "claim", label: string) => void;
+  onCarry: OnCarry;
+}) {
   const { position: p, market: m, pool } = row;
   const c = pool?.cluster ?? null;
   const legs = m ? legsOf(m) : null;
@@ -153,6 +171,8 @@ function BetRow({ row, now, busy, disabled, onAct }: { row: Row; now: number; bu
   const price = sim ? priceOf(sim, p.outcomeSet) : null;
   const cashOut = sim && isOpen(sim) ? quoteCashOut(sim, { owner: "you", set: p.outcomeSet, shares: p.shares, netCost: p.netCost, feesPaid: p.feesPaid }) : null;
   const staked = p.netCost + p.feesPaid;
+  const game = m ? displayName(m) : "Pool " + p.cluster.slice(0, 4);
+  const carry = (kind: Carry["kind"]): Carry => ({ kind, position: p, label, game });
 
   return (
     <li className={`bet ${won === true ? "won" : won === false ? "lost" : ""}`}>
@@ -187,9 +207,19 @@ function BetRow({ row, now, busy, disabled, onAct }: { row: Row; now: number; bu
             {busy ? "Checking…" : `Cash out ${usdc(cashOut.total)}`}
           </button>
         )}
+        {cashOut?.ok && sel && !sel.custom && (
+          <button type="button" className="btn ghost" disabled={disabled} onClick={() => onCarry(carry("edit"), sel.picks)}>
+            Edit picks
+          </button>
+        )}
         {(status === "settled" || status === "voided") && (won !== false || status === "voided") && (
           <button type="button" className="btn primary" disabled={disabled} onClick={() => onAct("claim", label)}>
             {busy ? "Checking…" : status === "voided" ? "Claim refund" : `Claim ${usdc(p.shares)}`}
+          </button>
+        )}
+        {won === true && (
+          <button type="button" className="btn ghost" disabled={disabled} onClick={() => onCarry(carry("roll"), null)}>
+            Roll into another game
           </button>
         )}
         {won === false && <span className="fine">This combo lost.</span>}

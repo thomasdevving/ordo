@@ -1898,6 +1898,38 @@ button {
   text-align: center;
 }
 
+.carry {
+  display: grid;
+  gap: 4px;
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--violet-soft);
+  border: 1px solid var(--line-strong);
+  font-size: 0.88rem;
+}
+
+.carry b {
+  font-weight: 800;
+}
+
+.carry p {
+  margin: 0;
+  font-weight: 600;
+}
+
+.carry .muted {
+  color: var(--muted);
+}
+
+.carry .fine {
+  color: var(--muted);
+}
+
+.carry .link-btn {
+  justify-self: start;
+}
+
 .review-box {
   display: grid;
   gap: 10px;

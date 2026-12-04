@@ -11,10 +11,12 @@ import {
   type Blockhash,
   type TransactionSendingSigner,
 } from "@solana/kit";
-import { OutcomeSet, PROGRAM_ID, positionAddress, type Config, type Position } from "@predictorial/sdk";
+import { applyQuote, OutcomeSet, PROGRAM_ID, positionAddress, quoteTrade, type Config, type Position } from "@predictorial/sdk";
 import {
   buildMessage,
+  buyWithin,
   canSendOn,
+  EDIT_CU,
   chainFor,
   confirm,
   explorerTx,
@@ -22,6 +24,8 @@ import {
   planCashOut,
   planClaim,
   planDeposit,
+  planEdit,
+  planRoll,
   send,
   simulate,
   TRADE_CU,
@@ -124,6 +128,83 @@ describe("planning transactions", () => {
     const settled = { ...c, cluster: { ...c.cluster, statusName: "settled" as const } };
     const claim = await planClaim(settled, position, "combo");
     expect(claim.instructions[0].accounts?.[0]).toMatchObject({ address: signer.address, role: AccountRole.WRITABLE_SIGNER });
+  });
+});
+
+/** The trade's side, by-amount flag, quantity and limit, from the end of its data. */
+function tail(data: ArrayLike<number> & { buffer: ArrayBufferLike; byteOffset: number; byteLength: number }) {
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  const t = data.length - 18;
+  return { side: data[t], byAmount: data[t + 1], quantity: view.getBigUint64(t + 2, true), limit: view.getBigUint64(t + 10, true) };
+}
+
+/** A context where the signer already holds `shares` of `set`, booked into the cluster. */
+async function holding(set: OutcomeSet, stake = 20_000_000n) {
+  const { c, signer, sim } = await ctx();
+  const buy = quoteTrade(c.cluster, { set, side: "buy", quantity: stake, byAmount: true, now: c.now, live: null });
+  const cluster = applyQuote(c.cluster, set, buy);
+  const position: Position = { cluster: sim.address, owner: signer.address, outcomeSet: set, shares: buy.shares, netCost: buy.cost, feesPaid: buy.fee.total };
+  return { c: { ...c, cluster }, signer, sim, position };
+}
+
+describe("editing and rolling bets", () => {
+  it("fits a buy inside a budget, fees included", async () => {
+    const { c } = await ctx();
+    const { quote } = buyWithin(c.cluster, OutcomeSet.fromStates([1, 3]), 7_500_000n, c.now, null, config);
+    expect(quote.ok).toBe(true);
+    expect(quote.total).toBeLessThanOrEqual(7_500_000n);
+    expect(Number(quote.total)).toBeGreaterThan(7_500_000 * 0.97);
+  });
+
+  it("swaps picks in one transaction: sell everything, buy the new set with the proceeds", async () => {
+    const old = OutcomeSet.fromStates([0]);
+    const { c, position } = await holding(old);
+    const next = OutcomeSet.fromStates([0, 1]);
+    const plan = await planEdit(c, position, next, "old", "new", 100);
+    expect(plan.instructions).toHaveLength(3);
+    const [budget, sell, buy] = plan.instructions;
+    expect(budget.programAddress).toBe(COMPUTE_BUDGET);
+    const cu = budget.data!;
+    expect(new DataView(cu.buffer, cu.byteOffset).getUint32(1, true)).toBe(EDIT_CU);
+    const s = tail(sell.data!);
+    const b = tail(buy.data!);
+    const sold = quoteTrade(c.cluster, { set: old, side: "sell", quantity: position.shares, byAmount: false, held: position.shares, now: c.now, live: null });
+    expect(s).toMatchObject({ side: 1, byAmount: 0, quantity: position.shares, limit: (sold.total * 9_900n) / 10_000n });
+    expect(b.side).toBe(0);
+    expect(b.byAmount).toBe(1);
+    // The new bet spends what the cash-out fetched, never more.
+    expect(plan.quote!.total).toBeLessThanOrEqual(sold.total);
+    expect(Number(plan.quote!.total)).toBeGreaterThan(Number(sold.total) * 0.97);
+    expect(b.limit).toBe((plan.quote!.total * 10_100n) / 10_000n);
+    // The buy is quoted on the pool as the sale leaves it.
+    const naive = quoteTrade(c.cluster, { set: next, side: "buy", quantity: b.quantity, byAmount: true, now: c.now, live: null });
+    expect(plan.quote!.priceBefore).not.toBe(naive.priceBefore);
+  });
+
+  it("refuses an edit that changes nothing or can't sell the whole bet", async () => {
+    const old = OutcomeSet.fromStates([0]);
+    const { c, position } = await holding(old);
+    await expect(planEdit(c, position, old, "a", "a")).rejects.toThrow(/already have/);
+    const closed = { ...c, cluster: { ...c.cluster, status: 2 as const, statusName: "closed" as const } };
+    await expect(planEdit(closed, position, OutcomeSet.fromStates([1]), "a", "b")).rejects.toThrow(/closed/);
+  });
+
+  it("rolls a winning bet into another game: claim, then a buy that fits the payout", async () => {
+    const won = OutcomeSet.fromStates([0, 1]);
+    const { c, position, signer } = await holding(won);
+    const settled = { ...c, cluster: { ...c.cluster, status: 3 as const, statusName: "settled" as const, realizedState: 1 } };
+    const other = await ctx();
+    const to = { address: other.sim.address, cluster: other.sim.cluster, live: null, set: OutcomeSet.fromStates([2]), label: "next game" };
+    const plan = await planRoll(settled, position, "won combo", to);
+    const [, claim, buy] = plan.instructions;
+    expect(claim.accounts?.[0]).toMatchObject({ address: signer.address, role: AccountRole.WRITABLE_SIGNER });
+    expect(buy.accounts?.[2]?.address).toBe(other.sim.address);
+    expect(plan.quote!.total).toBeLessThanOrEqual(position.shares);
+    expect(tail(buy.data!).limit).toBe((plan.quote!.total * 10_100n) / 10_000n);
+
+    const lost = { ...settled, cluster: { ...settled.cluster, realizedState: 2 } };
+    await expect(planRoll(lost, position, "lost combo", to)).rejects.toThrow(/winning/);
+    await expect(planRoll(c, position, "open combo", to)).rejects.toThrow(/winning/);
   });
 });
 

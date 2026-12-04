@@ -278,6 +278,21 @@ export function quoteTrade(cluster: Cluster, req: QuoteRequest): Quote {
   };
 }
 
+/**
+ * The cluster as the program leaves it after filling `q` on `set`: lean and
+ * liability move on the states in the set, cash takes the cost and the vault's
+ * fee. Lets a second trade in the same transaction be quoted against the first.
+ */
+export function applyQuote(cluster: Cluster, set: OutcomeSet, q: Quote): Cluster {
+  if (!q.ok) return cluster;
+  const b = BigInt(Math.floor(q.b));
+  const num = q.shares * BigInt(LEAN_ONE);
+  const dl = num >= 0n ? (num + b - 1n) / b : (num - b + 1n) / b;
+  const lean = cluster.lean.map((l, w) => (set.contains(w) ? l + dl : l));
+  const liability = cluster.liability.map((l, w) => (set.contains(w) ? l + q.shares : l));
+  return { ...cluster, lean, liability, cash: cluster.cash + q.cost + q.fee.vault };
+}
+
 /** LP view: worst case, expected value and the v0.1 loss bound. */
 export function lpSummary(cluster: Cluster) {
   const prices = statePrices(cluster.base, cluster.lean, cluster.valid);
