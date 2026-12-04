@@ -2,7 +2,9 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import type { Address } from "@solana/kit";
 import {
   fetchAllClusters,
+  fetchAllLiveMarkets,
   fetchCluster,
+  fetchLiveMarket,
   fetchLpPositions,
   legPrices,
   lpSummary,
@@ -10,14 +12,15 @@ import {
   quoteTrade,
   statePrices,
   type Cluster,
+  type LiveMarket,
   type Rpc,
 } from "@predictorial/sdk";
-import { marketsSource } from "./markets";
+import { liveView, marketsSource } from "./markets";
 import type { PositionBook, Store } from "./store";
 
 const json = (v: unknown) => JSON.stringify(v, (_, x) => (typeof x === "bigint" ? x.toString() : x instanceof Set ? [...x] : x instanceof Map ? Object.fromEntries(x) : x));
 
-export function clusterView(address: string, c: Cluster, now: number) {
+export function clusterView(address: string, c: Cluster, now: number, live: LiveMarket | null = null) {
   const prices = statePrices(c.base, c.lean, c.valid);
   const liab = c.liability.slice(0, c.numStates);
   const maxLiability = c.valid.states(c.numStates).reduce((m, w) => (liab[w] > m ? liab[w] : m), 0n);
@@ -27,6 +30,7 @@ export function clusterView(address: string, c: Cluster, now: number) {
     numLegs: c.numLegs,
     legs: c.legs.slice(0, c.numLegs),
     closeTime: c.closeTime,
+    live: c.live && live ? liveView(live) : null,
     prices,
     legPrices: legPrices(prices, c.numLegs),
     liability: liab,
@@ -42,21 +46,29 @@ export function clusterView(address: string, c: Cluster, now: number) {
   };
 }
 
-/** Value of a position if sold back now; zero when the book refuses the sale. */
-export function markPosition(c: Cluster, p: PositionBook, now: number): bigint {
+/**
+ * Value of a position if sold back now; zero when the book refuses the sale.
+ * In play, a pause or a late price stamp doesn't change what it's worth, so
+ * the mark ignores both.
+ */
+export function markPosition(c: Cluster, p: PositionBook, now: number, live: LiveMarket | null = null): bigint {
   if (p.shares <= 0n || c.statusName !== "open") return 0n;
-  const q = quoteTrade(c, { set: OutcomeSet.fromHex(p.set), side: "sell", quantity: p.shares, byAmount: false, now, held: p.shares });
+  const steady = live ? { ...live, suspended: false, freshAt: now } : null;
+  const q = quoteTrade(c, { set: OutcomeSet.fromHex(p.set), side: "sell", quantity: p.shares, byAmount: false, now, held: p.shares, live: steady });
   return q.ok ? q.total : 0n;
 }
 
 export function serve(port: number, rpc: Rpc, store: Store) {
-  const cache = new Map<string, { at: number; c: Cluster }>();
-  async function cluster(a: string): Promise<Cluster | null> {
+  const cache = new Map<string, { at: number; c: Cluster; live: LiveMarket | null }>();
+  async function load(a: string): Promise<{ c: Cluster; live: LiveMarket | null } | null> {
     const hit = cache.get(a);
-    if (hit && Date.now() - hit.at < 2_000) return hit.c;
+    if (hit && Date.now() - hit.at < 2_000) return hit;
     const c = await fetchCluster(rpc, a as Address);
-    if (c) cache.set(a, { at: Date.now(), c });
-    return c;
+    if (!c) return null;
+    const live = c.live ? await fetchLiveMarket(rpc, a as Address) : null;
+    const row = { at: Date.now(), c, live };
+    cache.set(a, row);
+    return row;
   }
 
   const listMarkets = marketsSource(rpc);
@@ -73,13 +85,17 @@ export function serve(port: number, rpc: Rpc, store: Store) {
     ],
     [
       /^\/clusters$/,
-      async (_m, now) => (await fetchAllClusters(rpc)).map(({ address, cluster: c }) => ({ ...clusterView(address, c, now), stats: store.clusters.get(address) ?? null })),
+      async (_m, now) => {
+        const [clusters, lives] = await Promise.all([fetchAllClusters(rpc), fetchAllLiveMarkets(rpc)]);
+        const liveOf = new Map(lives.map(({ live }) => [live.cluster as string, live]));
+        return clusters.map(({ address, cluster: c }) => ({ ...clusterView(address, c, now, liveOf.get(address) ?? null), stats: store.clusters.get(address) ?? null }));
+      },
     ],
     [
       /^\/clusters\/(\w+)$/,
       async (m, now) => {
-        const c = await cluster(m[1]);
-        return c ? { ...clusterView(m[1], c, now), stats: store.clusters.get(m[1]) ?? null } : null;
+        const r = await load(m[1]);
+        return r ? { ...clusterView(m[1], r.c, now, r.live), stats: store.clusters.get(m[1]) ?? null } : null;
       },
     ],
     [/^\/clusters\/(\w+)\/trades$/, async (m) => store.trades.filter((t) => t.cluster === m[1]).slice(-500)],
@@ -89,8 +105,8 @@ export function serve(port: number, rpc: Rpc, store: Store) {
         const out = [];
         for (const p of store.positions.values()) {
           if (p.owner !== m[1]) continue;
-          const c = await cluster(p.cluster);
-          const value = c ? markPosition(c, p, now) : 0n;
+          const r = await load(p.cluster);
+          const value = r ? markPosition(r.c, p, now, r.live) : 0n;
           out.push({ ...p, value, pnl: p.claimed + value - p.spent });
         }
         return out;
@@ -102,7 +118,7 @@ export function serve(port: number, rpc: Rpc, store: Store) {
         const rows = await fetchLpPositions(rpc, m[1] as Address);
         const out = [];
         for (const { address, lp } of rows) {
-          const c = await cluster(lp.cluster);
+          const c = (await load(lp.cluster))?.c;
           const share = c && c.totalLpShares > 0n ? (lp.shares * 10_000n) / c.totalLpShares : 0n;
           out.push({ address, ...lp, shareBps: share, cluster: lp.cluster, fees: store.clusters.get(lp.cluster)?.fees ?? 0n });
         }
@@ -112,11 +128,11 @@ export function serve(port: number, rpc: Rpc, store: Store) {
     [
       /^\/stats$/,
       async (_m, now) => {
-        const marks = new Map<string, Cluster | null>();
-        for (const p of store.positions.values()) if (!marks.has(p.cluster)) marks.set(p.cluster, await cluster(p.cluster));
+        const marks = new Map<string, { c: Cluster; live: LiveMarket | null } | null>();
+        for (const p of store.positions.values()) if (!marks.has(p.cluster)) marks.set(p.cluster, await load(p.cluster));
         const board = store.leaderboard((p) => {
-          const c = marks.get(p.cluster);
-          return c ? markPosition(c, p, now) : 0n;
+          const r = marks.get(p.cluster);
+          return r ? markPosition(r.c, p, now, r.live) : 0n;
         });
         return { totals: store.totals(), leaderboard: board.slice(0, 50) };
       },

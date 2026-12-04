@@ -5,6 +5,7 @@ import {
   categoryOf,
   eventOf,
   fetchAllClusters,
+  fetchAllLiveMarkets,
   fetchAllLegs,
   KALSHI_API,
   leagueOf,
@@ -16,6 +17,7 @@ import {
   statePrices,
   type KalshiEvent,
   type KalshiMarket,
+  type LiveMarket,
   type Rpc,
 } from "@predictorial/sdk";
 
@@ -58,7 +60,8 @@ export function marketsSource(rpc: Rpc, fetcher: typeof fetch = fetch, ttlMs = 3
   };
 
   return async function list(): Promise<unknown[]> {
-    const [clusters, legs] = await Promise.all([fetchAllClusters(rpc), fetchAllLegs(rpc)]);
+    const [clusters, legs, lives] = await Promise.all([fetchAllClusters(rpc), fetchAllLegs(rpc), fetchAllLiveMarkets(rpc)]);
+    const liveOf = new Map(lives.map(({ live }) => [live.cluster as string, live]));
     // Pools store their leg accounts; index tickers by both leg and ledger address.
     const tickerOf = new Map(legs.flatMap(({ address, leg }) => [[address as string, leg.ticker], [leg.ledger as string, leg.ticker]]));
     const out = [];
@@ -81,6 +84,8 @@ export function marketsSource(rpc: Rpc, fetcher: typeof fetch = fetch, ttlMs = 3
         category: tickers.map(categoryOf).find(Boolean) ?? "Other",
         status: c.statusName,
         closeTime: c.closeTime,
+        // In-play window, when the keeper took this game live.
+        live: c.live && liveOf.has(address) ? liveView(liveOf.get(address)!) : null,
         legs: labelled,
         cash: c.cash,
         volume: c.volume,
@@ -89,4 +94,8 @@ export function marketsSource(rpc: Rpc, fetcher: typeof fetch = fetch, ttlMs = 3
     }
     return out.sort((a, b) => Number(a.closeTime) - Number(b.closeTime));
   };
+}
+
+export function liveView(l: LiveMarket) {
+  return { until: l.liveUntil, suspended: l.suspended, freshAt: l.freshAt, maxStale: l.maxStale, feeBps: l.liveFeeBps };
 }

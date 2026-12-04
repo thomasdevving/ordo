@@ -1,4 +1,4 @@
-import { ClusterStatus, clampBaseMove, RESOLVE_GRACE_SECONDS, type Cluster, type LegOutcome } from "@predictorial/sdk";
+import { ClusterStatus, clampBaseMove, RESOLVE_GRACE_SECONDS, tradingEnd, type Cluster, type LegOutcome, type LiveMarket } from "@predictorial/sdk";
 
 export type Action =
   | { kind: "close" }
@@ -9,16 +9,18 @@ export type Action =
 /**
  * What the crank should do with a cluster right now. Mirrors the program's
  * checks so the keeper never sends a transaction that is bound to fail.
- * `ledgers` holds the legs' current outcomes, or null if not fetched.
+ * `ledgers` holds the legs' current outcomes, or null if not fetched; `live`
+ * is the cluster's live account when it went live (trading runs to its end).
  */
-export function decide(c: Cluster, now: number, ledgers: LegOutcome[] | null): Action {
+export function decide(c: Cluster, now: number, ledgers: LegOutcome[] | null, live: LiveMarket | null = null): Action {
   const pastClose = now >= c.closeTime;
   const pastGrace = now >= c.closeTime + RESOLVE_GRACE_SECONDS;
   switch (c.status) {
     case ClusterStatus.Funding:
       return pastClose ? { kind: "void", reason: "never-opened" } : { kind: "wait", why: "funding" };
     case ClusterStatus.Open:
-      if (!pastClose) return { kind: "wait", why: "trading" };
+      if (c.live && !live) return { kind: "wait", why: "live account not loaded" };
+      if (now < tradingEnd(c, live)) return { kind: "wait", why: pastClose ? "in play" : "trading" };
       return { kind: "close" };
     case ClusterStatus.Closed: {
       if (!ledgers) return { kind: "wait", why: "ledgers not read" };

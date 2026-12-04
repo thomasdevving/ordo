@@ -58,3 +58,21 @@ describe("pool names", () => {
     expect(poolName(["KXBTCY-27JAN0100-B62500", "KXSOLD26-27JAN0100-T99.99"], atTitle)).toBe("Bitcoin price at the end of 2026 + KXSOLD26-27JAN0100");
   });
 });
+
+describe("in-play pools", () => {
+  it("values open bets while betting is paused, and shows the live window", async () => {
+    const live = (await import("../../../sdk/test/fixtures/live.json")).default;
+    const { decodeCluster, decodeLiveMarket } = await import("@predictorial/sdk");
+    const b = (s: string) => Uint8Array.from(atob(s), (ch) => ch.charCodeAt(0));
+    const c = decodeCluster(b(live.clusterData));
+    const l = decodeLiveMarket(b(live.liveData));
+    const book = { cluster: live.cluster, owner: live.trader, position: "", set: "0000000000000008000000000000000000000000000000000000000000000000", shares: 10_000_000n, spent: 0n, claimed: 0n };
+    const paused = { ...l, suspended: true, freshAt: 0 };
+    expect(markPosition(c, book, live.now, paused)).toBeGreaterThan(0n);
+    // Without its live account a live pool can't be priced, so it marks at zero rather than guessing.
+    expect(markPosition(c, book, live.now, null)).toBe(0n);
+    const view = clusterView(live.cluster, c, live.now, l);
+    expect(view.live).toEqual({ until: l.liveUntil, suspended: false, freshAt: l.freshAt, maxStale: 20, feeBps: 150 });
+    expect(clusterView(live.cluster, { ...c, live: false }, live.now, l).live).toBeNull();
+  });
+});

@@ -16,7 +16,7 @@ fi
 
 case "$SERVICE" in
   relayer) exec pnpm --filter @predictorial/relayer start --keypair "$KEY" --sources "$ROOT/deploy/devnet/sources.json" --oracles "$ROOT/deploy/devnet/oracles.json" --interval "${INTERVAL:-20}" ;;
-  keeper) exec pnpm --filter @predictorial/keeper start --keypair "$KEY" --specs "$ROOT/deploy/devnet/specs.json" --interval "${INTERVAL:-30}" ;;
+  keeper) exec pnpm --filter @predictorial/keeper start --keypair "$KEY" --specs "$ROOT/deploy/devnet/specs.json" --interval "${INTERVAL:-30}" --live ;;
   lister) exec pnpm --filter @predictorial/lister start run --keypair "$KEY" --interval "${INTERVAL:-900}" ;;
   indexer) exec pnpm --filter @predictorial/indexer start --port "${PORT:-8787}" --interval "${INTERVAL:-15}" ;;
   blinks) exec pnpm --filter @predictorial/blinks start --port "${PORT:-8788}" --base "https://${RAILWAY_PUBLIC_DOMAIN:-localhost}" ;;

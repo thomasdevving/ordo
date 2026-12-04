@@ -53,3 +53,18 @@ describe("base updates", () => {
     expect(step[1]).toBeLessThan(c.base[1]);
   });
 });
+
+describe("crank decisions for live clusters", () => {
+  const live = { cluster: "C", liveUntil: CLOSE + 3 * 3600, freshAt: CLOSE, maxStale: 20, liveFeeBps: 100, suspended: false } as never;
+  const liveCluster = () => ({ ...cluster(1), live: true }) as Cluster;
+
+  it("keeps a live cluster open until its window ends", () => {
+    expect(decide(liveCluster(), CLOSE, null, live)).toEqual({ kind: "wait", why: "in play" });
+    expect(decide(liveCluster(), CLOSE + 3 * 3600 - 1, null, live).kind).toBe("wait");
+    expect(decide(liveCluster(), CLOSE + 3 * 3600, null, live).kind).toBe("close");
+  });
+
+  it("never closes a live cluster without its live account", () => {
+    expect(decide(liveCluster(), CLOSE + 10 * 3600, null, null)).toEqual({ kind: "wait", why: "live account not loaded" });
+  });
+});

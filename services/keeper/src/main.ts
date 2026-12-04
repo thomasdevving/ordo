@@ -1,17 +1,27 @@
 import { readFileSync } from "node:fs";
 import { address, type Address } from "@solana/kit";
 import {
+  decodeCluster,
+  decodeLiveMarket,
   fetchAllClusters,
+  fetchAllLiveMarkets,
   fetchLedger,
   fetchLegByAddress,
+  fetchRawMany,
   ix,
+  KALSHI_API,
+  liveAddress,
+  parseKalshiMarket,
   statePrices,
   type Cluster,
+  type KalshiMarket,
   type LegOutcome,
+  type LiveMarket,
 } from "@predictorial/sdk";
 import { buildPriorLive, type ClusterSpec } from "@predictorial/prior-builder";
 import { arg, connect, every, flag, loadSigner, log, send } from "@predictorial/service-common";
 import { decide, nextBase } from "./decide";
+import { LIVE_DEFAULTS, liveSeconds, planLive, type LegQuote, type LiveMemo } from "./live";
 
 // Cranks every cluster on the program: close at kickoff, resolve from the DFlow
 // ledgers (or void), and, for clusters this keeper manages, walk the base
@@ -19,6 +29,11 @@ import { decide, nextBase } from "./decide";
 //
 //   keeper --keypair keeper.json [--specs specs.json] [--interval 30] [--once]
 // specs.json maps cluster address -> path of the spec used by the prior builder.
+//
+// With --live, game clusters it keeps also trade in play: shortly before
+// kickoff the keeper turns live trading on, then every --live-interval seconds
+// re-fits the table to Kalshi's live prices, pauses betting on price jumps,
+// and ends it when a leg is decided or the game runs out.
 
 const conn = connect();
 const keeper = await loadSigner(arg("keypair", "~/.config/solana/id.json")!);
@@ -27,6 +42,12 @@ const specs: Record<string, string> = arg("specs") ? JSON.parse(readFileSync(arg
 const baseEvery = Number(arg("base-interval", "300")) * 1000;
 const lastBase = new Map<string, number>();
 const legLedgers = new Map<string, Address>();
+const legTickers = new Map<string, string>();
+const liveOn = flag("live");
+const liveInterval = Number(arg("live-interval", "3")) * 1000;
+/** Clusters the live loop watches, refreshed by the crank. */
+const liveWatch = new Set<Address>();
+const liveMemo = new Map<string, LiveMemo>();
 
 async function ledgersOf(c: Cluster): Promise<{ ledgers: Address[]; outcomes: LegOutcome[] }> {
   const ledgers: Address[] = [];
@@ -46,17 +67,19 @@ async function ledgersOf(c: Cluster): Promise<{ ledgers: Address[]; outcomes: Le
   return { ledgers, outcomes };
 }
 
-async function crank(addr: Address, c: Cluster, now: number) {
+async function crank(addr: Address, c: Cluster, now: number, live: LiveMarket | null) {
   const needLedgers = c.status === 2 || (c.status === 1 && now >= c.closeTime);
   const legs = needLedgers ? await ledgersOf(c) : null;
-  const action = decide(c, now, legs?.outcomes ?? null);
-  if (action.kind === "wait") return action.why === "trading" ? maybeUpdateBase(addr, c) : undefined;
+  const action = decide(c, now, legs?.outcomes ?? null, live);
+  // Live clusters are priced by the live loop.
+  if (action.kind === "wait") return action.why === "trading" && !c.live ? maybeUpdateBase(addr, c) : undefined;
   if (action.kind === "close") {
-    log("keeper", "close", { cluster: addr, sig: await send(conn, keeper, [ix.closeCluster(addr)]) });
+    const liveAcc = c.live ? await liveAddress(addr) : undefined;
+    log("keeper", "close", { cluster: addr, sig: await send(conn, keeper, [ix.closeCluster(addr, liveAcc)]) });
   } else if (action.kind === "void") {
     log("keeper", "void", { cluster: addr, reason: action.reason, sig: await send(conn, keeper, [ix.voidCluster(addr)]) });
   } else {
-    const resolve = await ix.resolveCluster({ cluster: addr, legLedgers: legs!.ledgers });
+    const resolve = await ix.resolveCluster({ cluster: addr, legLedgers: legs!.ledgers, live: c.live });
     log("keeper", "resolve", { cluster: addr, reason: action.reason, sig: await send(conn, keeper, [resolve], 300_000) });
   }
 }
@@ -76,19 +99,121 @@ async function maybeUpdateBase(addr: Address, c: Cluster) {
   log("keeper", "base updated", { cluster: addr, top: before.indexOf(Math.max(...before)) });
 }
 
-await every(
-  interval,
-  "keeper",
-  async () => {
-    const now = Math.floor(Date.now() / 1000);
-    const clusters = await fetchAllClusters(conn.rpc);
-    for (const { address: a, cluster } of clusters) {
-      try {
-        await crank(address(a), cluster, now);
-      } catch (e) {
-        log("keeper", "crank failed", { cluster: a, error: String(e instanceof Error ? e.message : e) });
-      }
+// ---------------------------------------------------------------------------
+// In-play loop
+// ---------------------------------------------------------------------------
+
+async function tickersOf(c: Cluster): Promise<string[]> {
+  const out: string[] = [];
+  for (const leg of c.legs.slice(0, c.numLegs)) {
+    let t = legTickers.get(leg);
+    if (!t) {
+      const l = await fetchLegByAddress(conn.rpc, leg);
+      if (!l) throw new Error(`leg ${leg} missing`);
+      t = l.ticker;
+      legTickers.set(leg, t);
     }
-  },
-  flag("once"),
-);
+    out.push(t);
+  }
+  return out;
+}
+
+/** Current Kalshi quotes for many markets in one request. */
+async function kalshiQuotes(tickers: string[]): Promise<Map<string, KalshiMarket>> {
+  const out = new Map<string, KalshiMarket>();
+  for (let i = 0; i < tickers.length; i += 100) {
+    const batch = tickers.slice(i, i + 100);
+    const res = await fetch(`${process.env.KALSHI_API ?? KALSHI_API}/markets?tickers=${batch.map(encodeURIComponent).join(",")}&limit=${batch.length}`, {
+      signal: AbortSignal.timeout(4_000),
+    });
+    if (!res.ok) throw new Error(`kalshi markets: HTTP ${res.status}`);
+    const json = (await res.json()) as { markets?: unknown[] };
+    for (const m of json.markets ?? []) {
+      const q = parseKalshiMarket(m);
+      out.set(q.ticker, q);
+    }
+  }
+  return out;
+}
+
+/** Game clusters this keeper may take live: open, ours, a known league, near or past kickoff. */
+async function watchForLive(addr: Address, c: Cluster, now: number) {
+  if (c.status !== 1 || c.keeper !== keeper.address) return liveWatch.delete(addr);
+  if (!c.live && now < c.closeTime - LIVE_DEFAULTS.enableFrom - 120) return liveWatch.delete(addr);
+  if (liveSeconds(await tickersOf(c)) === null) return liveWatch.delete(addr);
+  liveWatch.add(addr);
+}
+
+async function liveTick() {
+  if (!liveWatch.size) return;
+  const addrs = [...liveWatch];
+  const lives = await Promise.all(addrs.map((a) => liveAddress(a)));
+  const raw = await fetchRawMany(conn.rpc, [...addrs, ...lives]);
+  const now = Math.floor(Date.now() / 1000);
+  const rows = addrs.map((a, i) => ({
+    addr: a,
+    cluster: raw[i] ? decodeCluster(raw[i]!) : null,
+    live: raw[addrs.length + i] ? decodeLiveMarket(raw[addrs.length + i]!) : null,
+  }));
+  const tickers = new Map<Address, string[]>();
+  for (const r of rows) if (r.cluster) tickers.set(r.addr, await tickersOf(r.cluster));
+  const quotes = await kalshiQuotes([...new Set([...tickers.values()].flat())]);
+
+  await Promise.all(
+    rows.map(async ({ addr, cluster: c, live }) => {
+      if (!c) return liveWatch.delete(addr);
+      const t = tickers.get(addr)!;
+      const legs: LegQuote[] = t.map((tk) => {
+        const m = quotes.get(tk);
+        return { mid: m?.mid ?? null, status: m?.status ?? "missing" };
+      });
+      const { plan, memo } = planLive(c, live, legs, now, liveMemo.get(addr) ?? {}, liveSeconds(t) ?? 3 * 3600);
+      liveMemo.set(addr, memo);
+      if (plan.kind === "idle") {
+        if (plan.why === "window over" || plan.why === "not open") liveWatch.delete(addr);
+        return;
+      }
+      const base = { feeBps: LIVE_DEFAULTS.feeBps, maxStale: LIVE_DEFAULTS.maxStale };
+      try {
+        if (plan.kind === "enable") {
+          const sig = await send(conn, keeper, [
+            await ix.setLive({ keeper, cluster: addr, liveUntil: plan.liveUntil, suspended: false, liveFeeBps: base.feeBps, maxStale: base.maxStale }),
+          ]);
+          log("live", "live on", { cluster: addr, until: new Date(plan.liveUntil * 1000).toISOString(), sig });
+          return;
+        }
+        const ixs = [];
+        if (plan.base) ixs.push(...ix.updateBaseChunks({ authority: keeper, cluster: addr, values: plan.base, live: await liveAddress(addr) }));
+        if (plan.setLive)
+          ixs.push(
+            await ix.setLive({ keeper, cluster: addr, liveUntil: plan.setLive.liveUntil, suspended: plan.setLive.suspended, liveFeeBps: base.feeBps, maxStale: base.maxStale }),
+          );
+        // One transaction holds a 16-state update and a set_live; bigger tables go in parts.
+        const sig = ixs.length <= 2 && c.numStates <= 64 ? await send(conn, keeper, ixs, 200_000) : (await Promise.all(ixs.map((i) => send(conn, keeper, [i], 200_000)))).at(-1);
+        if (plan.why !== "repricing" && plan.why !== "heartbeat")
+          log("live", plan.why, { cluster: addr, mids: legs.map((l) => l.mid), suspended: plan.setLive?.suspended, sig });
+      } catch (e) {
+        log("live", "send failed", { cluster: addr, why: plan.kind === "tick" ? plan.why : "enable", error: String(e instanceof Error ? e.message : e).slice(0, 300) });
+      }
+    }),
+  );
+}
+
+async function crankAll() {
+  const now = Math.floor(Date.now() / 1000);
+  const clusters = await fetchAllClusters(conn.rpc);
+  const lives = new Map((await fetchAllLiveMarkets(conn.rpc)).map((l) => [l.live.cluster as string, l.live]));
+  for (const { address: a, cluster } of clusters) {
+    try {
+      await crank(address(a), cluster, now, lives.get(a) ?? null);
+      if (liveOn) await watchForLive(address(a), cluster, now);
+    } catch (e) {
+      log("keeper", "crank failed", { cluster: a, error: String(e instanceof Error ? e.message : e) });
+    }
+  }
+}
+
+await Promise.all([
+  every(interval, "keeper", crankAll, flag("once")),
+  ...(liveOn && !flag("once") ? [every(liveInterval, "live", liveTick)] : []),
+]);
