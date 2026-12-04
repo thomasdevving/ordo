@@ -43,9 +43,9 @@ export function Hero({ market, now, onBet, balanceCta }: Props) {
     <section className="hero" aria-labelledby="hero-title">
       <div className="hero-copy">
         <h1 id="hero-title">
-          Same-game combos,
+          Your call on
           <br />
-          priced as one bet.
+          the whole game.
         </h1>
         <p>
           Pick any mix of outcomes in a game. Ordo prices the whole combo from one probability table built on Kalshi's lines, and one vault pays it out.

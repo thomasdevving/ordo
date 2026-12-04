@@ -368,10 +368,10 @@ function Stand({ games, loading, onBet }: { games: Market[]; loading: boolean; o
       <div className="stand-copy">
         <h1 id="stand-title">
           <span className="hl">
-            <span>Same-game combos,</span>
+            <span>Your call on</span>
           </span>{" "}
           <span className="hl em">
-            <span>priced as one bet.</span>
+            <span>the whole game.</span>
           </span>
         </h1>
         <p className="stand-sub">Pick any mix of outcomes in one game. Ordo prices the whole combo as one bet, and you play free with test USDC on Solana devnet.</p>
