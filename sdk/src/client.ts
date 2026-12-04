@@ -18,7 +18,9 @@ import {
 } from "./accounts";
 import { PROGRAM_ID } from "./constants";
 import { parseLedger, type LedgerView } from "./ledger";
-import { configAddress, legAddress, liveAddress } from "./pda";
+import { configAddress, legAddress, liveAddress, mirrorConfigAddress } from "./pda";
+import { decodeExchangeMarket, decodeHedgeBook, exchangeAddress, type ExchangeMarket, type HedgeBook } from "./hedge";
+import { Reader } from "./bytes";
 
 export type Rpc = ReturnType<typeof createSolanaRpc>;
 
@@ -104,6 +106,30 @@ export async function fetchAllLegs(rpc: Rpc): Promise<{ address: Address; leg: L
 export async function fetchPositions(rpc: Rpc, owner: Address): Promise<{ address: Address; position: Position }[]> {
   const rows = await programAccounts(rpc, "Position", [{ offset: POSITION_OWNER_OFFSET, bytes: addrEnc.encode(owner) as Uint8Array }]);
   return rows.map((r) => ({ address: r.address, position: decodePosition(r.data) }));
+}
+
+/** Every cluster's hedge book (one per cluster that has hedged). */
+export async function fetchAllHedgeBooks(rpc: Rpc): Promise<{ address: Address; book: HedgeBook }[]> {
+  const rows = await programAccounts(rpc, "HedgeBook");
+  return rows.map((r) => ({ address: r.address, book: decodeHedgeBook(r.data) }));
+}
+
+/** A leg's outcome exchange, or null if none is open on that ledger. */
+export async function fetchExchange(rpc: Rpc, ledger: Address): Promise<{ address: Address; market: ExchangeMarket; reserve: bigint } | null> {
+  const address = await exchangeAddress(ledger);
+  const d = await fetchRaw(rpc, address);
+  if (!d) return null;
+  const market = decodeExchangeMarket(d);
+  const r = await fetchRaw(rpc, market.reserve);
+  // SPL token account: amount is the u64 at offset 64.
+  const reserve = r ? new DataView(r.buffer, r.byteOffset).getBigUint64(64, true) : 0n;
+  return { address, market, reserve };
+}
+
+/** The ledger-mirror program's relayer, who quotes the outcome exchanges. */
+export async function fetchMirrorRelayer(rpc: Rpc): Promise<Address | null> {
+  const d = await fetchRaw(rpc, await mirrorConfigAddress());
+  return d ? new Reader(d, 8).address() : null;
 }
 
 export async function fetchLpPositions(rpc: Rpc, owner: Address): Promise<{ address: Address; lp: LpPosition }[]> {

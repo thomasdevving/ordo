@@ -33,7 +33,9 @@ export type ProgramEvent =
   | { name: "ClusterVoided"; cluster: Address; reason: number; refundPool: bigint; lpPool: bigint }
   | { name: "Claimed"; cluster: Address; owner: Address; position: Address; amount: bigint }
   | { name: "LiquidityWithdrawn"; cluster: Address; owner: Address; amount: bigint }
-  | { name: "LiveUpdated"; cluster: Address; liveUntil: bigint; freshAt: bigint; maxStale: number; liveFeeBps: number; suspended: boolean };
+  | { name: "LiveUpdated"; cluster: Address; liveUntil: bigint; freshAt: bigint; maxStale: number; liveFeeBps: number; suspended: boolean }
+  | { name: "HedgePlaced"; cluster: Address; leg: number; side: number; usdcIn: bigint; tokens: bigint; worstBefore: bigint; worstAfter: bigint }
+  | { name: "HedgeRedeemed"; cluster: Address; leg: number; side: number; tokens: bigint; paid: bigint };
 
 export function decodeEvent(data: Uint8Array): ProgramEvent | null {
   const head = data.subarray(0, 8);
@@ -80,6 +82,10 @@ export function decodeEvent(data: Uint8Array): ProgramEvent | null {
       return { name, cluster: r.address(), owner: r.address(), amount: r.u64() };
     case "LiveUpdated":
       return { name, cluster: r.address(), liveUntil: r.i64(), freshAt: r.i64(), maxStale: r.u32(), liveFeeBps: r.u16(), suspended: r.bool() };
+    case "HedgePlaced":
+      return { name, cluster: r.address(), leg: r.u8(), side: r.u8(), usdcIn: r.u64(), tokens: r.u64(), worstBefore: r.i64(), worstAfter: r.i64() };
+    case "HedgeRedeemed":
+      return { name, cluster: r.address(), leg: r.u8(), side: r.u8(), tokens: r.u64(), paid: r.u64() };
   }
   return null;
 }

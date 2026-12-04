@@ -29,6 +29,10 @@ const STEPS = [
     d: "Liquidity providers fund one USDC vault per pool. It only has to cover the single worst outcome, not every bet on its own, and every trade is checked against that before it fills.",
   },
   {
+    t: "The vault hedges what piles up",
+    d: "When bets crowd onto one outcome, the keeper buys single-pick tokens that pay $1 if that pick lands, at the market price plus a small spread. The program only accepts a hedge that shrinks the vault's worst case. On devnet the tokens come from a stand-in for DFlow's outcome markets.",
+  },
+  {
     t: "Settled from the results",
     d: "At kickoff the pool closes. After the game, anyone can settle it from the result ledgers on Solana; winners claim $1 a share, and a pool that can't be settled refunds everyone.",
   },

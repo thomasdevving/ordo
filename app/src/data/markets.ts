@@ -39,18 +39,36 @@ export interface Market {
   cash: bigint;
   volume: bigint;
   trades: number;
+  /** Single-leg tokens the vault bought to cover its exposure, if any. */
+  hedge?: MarketHedge;
 }
 
-interface RawMarket extends Omit<Market, "cash" | "volume" | "trades"> {
+export interface MarketHedge {
+  count: number;
+  spent: bigint;
+  redeemed: bigint;
+  held: { leg: number; side: "yes" | "no"; tokens: bigint }[];
+}
+
+interface RawMarket extends Omit<Market, "cash" | "volume" | "trades" | "hedge"> {
   cash: string;
   volume: string;
   trades: string;
+  hedge?: { count: number; spent: string; redeemed: string; held: { leg: number; side: "yes" | "no"; tokens: string }[] };
 }
 
 export const CATEGORIES = ["NBA", "NFL", "NHL", "Premier League", "Champions League", "Crypto"] as const;
 
 const parse = (rows: RawMarket[]): Market[] =>
-  rows.filter((r) => !isTestPool(r.name)).map((r) => ({ ...r, cash: BigInt(r.cash), volume: BigInt(r.volume), trades: Number(r.trades) }));
+  rows
+    .filter((r) => !isTestPool(r.name))
+    .map((r) => ({
+      ...r,
+      cash: BigInt(r.cash),
+      volume: BigInt(r.volume),
+      trades: Number(r.trades),
+      hedge: r.hedge ? { ...r.hedge, spent: BigInt(r.hedge.spent), redeemed: BigInt(r.hedge.redeemed), held: r.hedge.held.map((h) => ({ ...h, tokens: BigInt(h.tokens) })) } : undefined,
+    }));
 
 export async function fetchMarkets(signal?: AbortSignal): Promise<Market[]> {
   const res = await fetch(`${INDEXER_URL}/markets`, { signal });

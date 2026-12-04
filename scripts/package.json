@@ -11,7 +11,8 @@
     "oracles": "tsx src/register-oracles.ts",
     "lifecycle": "tsx src/devnet-lifecycle.ts",
     "live": "tsx src/devnet-live.ts",
-    "carry": "tsx src/devnet-carry.ts"
+    "carry": "tsx src/devnet-carry.ts",
+    "hedge": "tsx src/devnet-hedge.ts"
   },
   "dependencies": {
     "@predictorial/sdk": "workspace:*",

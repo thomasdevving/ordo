@@ -11,7 +11,7 @@ import {
   IconTrophy,
   IconX,
 } from "@tabler/icons-react";
-import { livePhase, OutcomeSet, tradingEnd, type Quote } from "@predictorial/sdk";
+import { livePhase, noLabel, OutcomeSet, tradingEnd, type Quote } from "@predictorial/sdk";
 import { ClockBar, SettlePanel } from "./components/Controls";
 import { Positions } from "./components/Positions";
 import { WalletButton } from "./components/WalletButton";
@@ -35,7 +35,7 @@ import { legsOf, usePool } from "./data/pool";
 import { href, useRoute, type Route } from "./route";
 import { emptySelection, type Pick, type Selection } from "./sim/combo";
 import { createDemoSim } from "./sim/demo";
-import { applyQuote, cashOut, crowdFlow, isOpen, marginals, setClock, settle, walletOf, YOU, type Sim } from "./sim/engine";
+import { applyQuote, cashOut, crowdFlow, isOpen, marginals, setClock, settle, walletOf, YOU, type LegInfo, type Sim } from "./sim/engine";
 import { shares, usdc } from "./format";
 import { BetSlip, type Carry, type SlipPool } from "./ui/BetSlip";
 import { CategoryIcon, compactUsd, Money, StatePill } from "./ui/bits";
@@ -367,8 +367,28 @@ function liveView(m: Market, sim: Sim | null, now: number): GameView {
       { k: "Pool", v: compactUsd(m.cash) },
       { k: "Bets placed", v: String(m.trades) },
       { k: "Picks", v: String(m.legs.length) },
+      ...hedgeFact(m, legs),
     ],
   };
+}
+
+/** The vault's cover, when the keeper has hedged this pool: tokens that pay $1 each if that pick lands. */
+function hedgeFact(m: Market, legs: LegInfo[]): GameView["facts"] {
+  const held = m.hedge?.held.filter((h) => h.tokens > 0n && legs[h.leg]) ?? [];
+  if (!held.length) return [];
+  const top = held.reduce((a, b) => (b.tokens > a.tokens ? b : a));
+  const label = top.side === "yes" ? legs[top.leg].yesLabel : noLabel(legs[top.leg].yesLabel);
+  return [
+    {
+      k: "Vault hedge",
+      v: (
+        <span title="The pool's vault bought single-pick tokens that pay $1 each if this pick lands, so a run of bets on one outcome can't drain it.">
+          {compactUsd(top.tokens)} if {label}
+          {held.length > 1 ? ` +${held.length - 1}` : ""}
+        </span>
+      ),
+    },
+  ];
 }
 
 function practiceView(sim: Sim): GameView {

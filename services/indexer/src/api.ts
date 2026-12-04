@@ -117,10 +117,21 @@ export function serve(port: number, rpc: Rpc, store: Store, social: Social = new
         return body;
       })
       .finally(() => (rebuilding = null)));
+  /** The vault's hedges, from the event stream, on each market that has any. */
+  const withHedges = (body: unknown) =>
+    (body as { address: string }[]).map((m) => {
+      const h = store.clusters.get(m.address)?.hedges;
+      if (!h?.count) return m;
+      const held = [...h.held].map(([k, tokens]) => {
+        const [leg, side] = k.split(":").map(Number);
+        return { leg, side: side === 1 ? "yes" : "no", tokens };
+      });
+      return { ...m, hedge: { count: h.count, spent: h.spent, redeemed: h.redeemed, held } };
+    });
   const markets = async () => {
-    if (!marketCache) return rebuild();
+    if (!marketCache) return withHedges(await rebuild());
     if (Date.now() - marketCache.at > MARKETS_FRESH_MS) void rebuild().catch(() => {});
-    return marketCache.body;
+    return withHedges(marketCache.body);
   };
   void rebuild().catch(() => {});
   const warm = setInterval(() => void rebuild().catch(() => {}), MARKETS_FRESH_MS);

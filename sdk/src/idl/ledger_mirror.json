@@ -8,6 +8,77 @@
   },
   "instructions": [
     {
+      "name": "buy_outcome",
+      "discriminator": [
+        23,
+        167,
+        228,
+        249,
+        105,
+        241,
+        139,
+        113
+      ],
+      "accounts": [
+        {
+          "name": "buyer",
+          "signer": true
+        },
+        {
+          "name": "market",
+          "writable": true
+        },
+        {
+          "name": "ledger",
+          "relations": [
+            "market"
+          ]
+        },
+        {
+          "name": "reserve",
+          "writable": true,
+          "relations": [
+            "market"
+          ]
+        },
+        {
+          "name": "buyer_usdc",
+          "writable": true
+        },
+        {
+          "name": "outcome_mint",
+          "writable": true
+        },
+        {
+          "name": "buyer_out",
+          "writable": true
+        },
+        {
+          "name": "usdc_mint",
+          "relations": [
+            "market"
+          ]
+        },
+        {
+          "name": "token_program"
+        }
+      ],
+      "args": [
+        {
+          "name": "side",
+          "type": "u8"
+        },
+        {
+          "name": "usdc_in",
+          "type": "u64"
+        },
+        {
+          "name": "min_out",
+          "type": "u64"
+        }
+      ]
+    },
+    {
       "name": "challenge_result",
       "docs": [
         "The program's upgrade authority strikes a proposal inside its window."
@@ -229,6 +300,54 @@
       ]
     },
     {
+      "name": "fund_exchange",
+      "discriminator": [
+        173,
+        85,
+        6,
+        42,
+        133,
+        86,
+        140,
+        178
+      ],
+      "accounts": [
+        {
+          "name": "funder",
+          "signer": true
+        },
+        {
+          "name": "market"
+        },
+        {
+          "name": "reserve",
+          "writable": true,
+          "relations": [
+            "market"
+          ]
+        },
+        {
+          "name": "from",
+          "writable": true
+        },
+        {
+          "name": "usdc_mint",
+          "relations": [
+            "market"
+          ]
+        },
+        {
+          "name": "token_program"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
       "name": "init_mirror_config",
       "discriminator": [
         246,
@@ -288,6 +407,171 @@
         {
           "name": "relayer",
           "type": "pubkey"
+        }
+      ]
+    },
+    {
+      "name": "open_exchange",
+      "discriminator": [
+        42,
+        16,
+        207,
+        23,
+        185,
+        125,
+        203,
+        217
+      ],
+      "accounts": [
+        {
+          "name": "relayer",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  105,
+                  114,
+                  114,
+                  111,
+                  114,
+                  45,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "ledger"
+        },
+        {
+          "name": "market",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  101,
+                  120,
+                  99,
+                  104,
+                  97,
+                  110,
+                  103,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "ledger"
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "yes_mint",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  120,
+                  45,
+                  121,
+                  101,
+                  115
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market"
+              }
+            ]
+          }
+        },
+        {
+          "name": "no_mint",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  120,
+                  45,
+                  110,
+                  111
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market"
+              }
+            ]
+          }
+        },
+        {
+          "name": "reserve",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  120,
+                  45,
+                  114,
+                  101,
+                  115,
+                  101,
+                  114,
+                  118,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market"
+              }
+            ]
+          }
+        },
+        {
+          "name": "token_program"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "spread",
+          "type": "u32"
+        },
+        {
+          "name": "max_stale",
+          "type": "u32"
         }
       ]
     },
@@ -423,6 +707,134 @@
         {
           "name": "result",
           "type": "u8"
+        }
+      ]
+    },
+    {
+      "name": "quote_exchange",
+      "discriminator": [
+        199,
+        96,
+        114,
+        193,
+        17,
+        184,
+        71,
+        117
+      ],
+      "accounts": [
+        {
+          "name": "relayer",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  105,
+                  114,
+                  114,
+                  111,
+                  114,
+                  45,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "market",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "yes_price",
+          "type": "u32"
+        },
+        {
+          "name": "spread",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "redeem_outcome",
+      "discriminator": [
+        132,
+        231,
+        109,
+        20,
+        197,
+        172,
+        180,
+        32
+      ],
+      "accounts": [
+        {
+          "name": "holder",
+          "signer": true
+        },
+        {
+          "name": "market",
+          "writable": true
+        },
+        {
+          "name": "ledger",
+          "relations": [
+            "market"
+          ]
+        },
+        {
+          "name": "reserve",
+          "writable": true,
+          "relations": [
+            "market"
+          ]
+        },
+        {
+          "name": "holder_out",
+          "writable": true
+        },
+        {
+          "name": "outcome_mint",
+          "writable": true
+        },
+        {
+          "name": "holder_usdc",
+          "writable": true
+        },
+        {
+          "name": "usdc_mint",
+          "relations": [
+            "market"
+          ]
+        },
+        {
+          "name": "token_program"
+        }
+      ],
+      "args": [
+        {
+          "name": "side",
+          "type": "u8"
+        },
+        {
+          "name": "amount",
+          "type": "u64"
         }
       ]
     },
@@ -668,6 +1080,82 @@
       ]
     },
     {
+      "name": "withdraw_exchange",
+      "discriminator": [
+        223,
+        66,
+        205,
+        224,
+        13,
+        211,
+        84,
+        226
+      ],
+      "accounts": [
+        {
+          "name": "relayer",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  105,
+                  114,
+                  114,
+                  111,
+                  114,
+                  45,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "market"
+        },
+        {
+          "name": "reserve",
+          "writable": true,
+          "relations": [
+            "market"
+          ]
+        },
+        {
+          "name": "to",
+          "writable": true
+        },
+        {
+          "name": "usdc_mint",
+          "relations": [
+            "market"
+          ]
+        },
+        {
+          "name": "token_program"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
       "name": "write_mirror",
       "docs": [
         "Overwrite bytes of a mirror with what the relayer read from mainnet.",
@@ -759,6 +1247,19 @@
   ],
   "accounts": [
     {
+      "name": "ExchangeMarket",
+      "discriminator": [
+        79,
+        124,
+        154,
+        9,
+        47,
+        145,
+        197,
+        144
+      ]
+    },
+    {
       "name": "MirrorConfig",
       "discriminator": [
         46,
@@ -799,6 +1300,19 @@
     }
   ],
   "events": [
+    {
+      "name": "ExchangeQuoted",
+      "discriminator": [
+        35,
+        128,
+        87,
+        139,
+        27,
+        251,
+        94,
+        77
+      ]
+    },
     {
       "name": "MirrorCreated",
       "discriminator": [
@@ -849,6 +1363,32 @@
         14,
         117,
         112
+      ]
+    },
+    {
+      "name": "OutcomeBought",
+      "discriminator": [
+        11,
+        165,
+        190,
+        71,
+        214,
+        229,
+        19,
+        212
+      ]
+    },
+    {
+      "name": "OutcomeRedeemed",
+      "discriminator": [
+        110,
+        31,
+        124,
+        53,
+        63,
+        101,
+        155,
+        232
       ]
     },
     {
@@ -961,9 +1501,129 @@
       "code": 6013,
       "name": "LowConfidence",
       "msg": "Price confidence interval is too wide to settle on"
+    },
+    {
+      "code": 6014,
+      "name": "BadQuote",
+      "msg": "Quote price or spread out of range"
+    },
+    {
+      "code": 6015,
+      "name": "BadSide",
+      "msg": "Side must be 0 (NO) or 1 (YES), with that side's mint"
+    },
+    {
+      "code": 6016,
+      "name": "AlreadySettled",
+      "msg": "This market's ledger has settled; it no longer sells tokens"
+    },
+    {
+      "code": 6017,
+      "name": "NotSettled",
+      "msg": "The ledger has not settled yet"
+    },
+    {
+      "code": 6018,
+      "name": "StaleQuote",
+      "msg": "The exchange's quote is too old"
+    },
+    {
+      "code": 6019,
+      "name": "Slippage",
+      "msg": "Fewer tokens than the minimum asked for"
+    },
+    {
+      "code": 6020,
+      "name": "Undercollateralised",
+      "msg": "The reserve would not cover every outstanding token"
     }
   ],
   "types": [
+    {
+      "name": "ExchangeMarket",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "ledger",
+            "type": "pubkey"
+          },
+          {
+            "name": "usdc_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "yes_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "no_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "reserve",
+            "type": "pubkey"
+          },
+          {
+            "name": "yes_price",
+            "docs": [
+              "YES mid in millionths, as last quoted."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "spread",
+            "docs": [
+              "Added to the side bought."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "quoted_at",
+            "type": "i64"
+          },
+          {
+            "name": "max_stale",
+            "docs": [
+              "A buy fails once the quote is older than this."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "sold_yes",
+            "type": "u64"
+          },
+          {
+            "name": "sold_no",
+            "type": "u64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ExchangeQuoted",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "market",
+            "type": "pubkey"
+          },
+          {
+            "name": "yes_price",
+            "type": "u32"
+          },
+          {
+            "name": "spread",
+            "type": "u32"
+          }
+        ]
+      }
+    },
     {
       "name": "MirrorConfig",
       "type": {
@@ -1156,6 +1816,58 @@
           {
             "name": "bump",
             "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "OutcomeBought",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "market",
+            "type": "pubkey"
+          },
+          {
+            "name": "side",
+            "type": "u8"
+          },
+          {
+            "name": "usdc_in",
+            "type": "u64"
+          },
+          {
+            "name": "tokens",
+            "type": "u64"
+          },
+          {
+            "name": "price",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "OutcomeRedeemed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "market",
+            "type": "pubkey"
+          },
+          {
+            "name": "side",
+            "type": "u8"
+          },
+          {
+            "name": "tokens",
+            "type": "u64"
+          },
+          {
+            "name": "paid",
+            "type": "u64"
           }
         ]
       }

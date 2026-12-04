@@ -80,7 +80,7 @@ describe("bettor records", () => {
     store.trades.push({ sig: `sig-${position}`, slot: 1, time: T0, cluster, owner, position, set: p.set, shares: String(shares), cost: String(spent), fee: "0", integrator: null, priceBefore: 0.5, b: "1" });
   }
   function cluster(store: Store, addr: string, status: "open" | "closed" | "settled" | "voided", realized: number | null = null) {
-    store.clusters.set(addr, { trades: 1, volume: 0n, fees: 0n, protocolFees: 0n, integratorFees: 0n, traders: new Set([owner]), lpDeposits: new Map(), lpWithdrawn: new Map(), status, realizedState: realized });
+    store.clusters.set(addr, { trades: 1, volume: 0n, fees: 0n, protocolFees: 0n, integratorFees: 0n, traders: new Set([owner]), lpDeposits: new Map(), lpWithdrawn: new Map(), status, realizedState: realized, hedges: { count: 0, spent: 0n, redeemed: 0n, held: new Map() } });
   }
 
   it("scores each bet from the pool's result and links its transactions", () => {

@@ -42,6 +42,16 @@ export interface ClusterStats {
   lpWithdrawn: Map<string, bigint>;
   status: "funding" | "open" | "closed" | "settled" | "voided";
   realizedState: number | null;
+  /** The vault's single-leg hedges: what they cost, what they paid back, and the cover still held per leg and side. */
+  hedges: HedgeStats;
+}
+
+export interface HedgeStats {
+  count: number;
+  spent: bigint;
+  redeemed: bigint;
+  /** "leg:side" -> tokens still held (side 1 = YES, 0 = NO). */
+  held: Map<string, bigint>;
 }
 
 /**
@@ -70,6 +80,7 @@ export class Store {
         lpWithdrawn: new Map(),
         status: "funding",
         realizedState: null,
+        hedges: { count: 0, spent: 0n, redeemed: 0n, held: new Map() },
       };
       this.clusters.set(addr, c);
     }
@@ -118,6 +129,20 @@ export class Store {
       case "LiquidityWithdrawn": {
         const c = this.cluster(e.cluster);
         c.lpWithdrawn.set(e.owner, (c.lpWithdrawn.get(e.owner) ?? 0n) + e.amount);
+        break;
+      }
+      case "HedgePlaced": {
+        const h = this.cluster(e.cluster).hedges;
+        const key = `${e.leg}:${e.side}`;
+        h.count++;
+        h.spent += e.usdcIn;
+        h.held.set(key, (h.held.get(key) ?? 0n) + e.tokens);
+        break;
+      }
+      case "HedgeRedeemed": {
+        const h = this.cluster(e.cluster).hedges;
+        h.redeemed += e.paid;
+        h.held.delete(`${e.leg}:${e.side}`);
         break;
       }
     }

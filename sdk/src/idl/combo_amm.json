@@ -277,6 +277,162 @@
       ]
     },
     {
+      "name": "hedge",
+      "docs": [
+        "Keeper buys single-leg outcome tokens with vault cash; must improve the worst case."
+      ],
+      "discriminator": [
+        145,
+        158,
+        47,
+        42,
+        191,
+        80,
+        132,
+        46
+      ],
+      "accounts": [
+        {
+          "name": "keeper",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "cluster",
+          "writable": true
+        },
+        {
+          "name": "book",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  104,
+                  101,
+                  100,
+                  103,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "cluster"
+              }
+            ]
+          }
+        },
+        {
+          "name": "vault",
+          "writable": true
+        },
+        {
+          "name": "leg"
+        },
+        {
+          "name": "ledger"
+        },
+        {
+          "name": "exchange_program"
+        },
+        {
+          "name": "market",
+          "writable": true
+        },
+        {
+          "name": "reserve",
+          "writable": true
+        },
+        {
+          "name": "outcome_mint",
+          "writable": true
+        },
+        {
+          "name": "hedge_token",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  104,
+                  101,
+                  100,
+                  103,
+                  101,
+                  45,
+                  116,
+                  111,
+                  107
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "cluster"
+              },
+              {
+                "kind": "account",
+                "path": "outcome_mint"
+              }
+            ]
+          }
+        },
+        {
+          "name": "mint"
+        },
+        {
+          "name": "token_program"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
+        }
+      ],
+      "args": [
+        {
+          "name": "leg_index",
+          "type": "u8"
+        },
+        {
+          "name": "side",
+          "type": "u8"
+        },
+        {
+          "name": "usdc_in",
+          "type": "u64"
+        },
+        {
+          "name": "min_tokens",
+          "type": "u64"
+        }
+      ]
+    },
+    {
       "name": "init_config",
       "discriminator": [
         23,
@@ -371,6 +527,149 @@
         }
       ],
       "args": []
+    },
+    {
+      "name": "redeem_hedge",
+      "docs": [
+        "Anyone redeems a hedge after its leg settles."
+      ],
+      "discriminator": [
+        72,
+        29,
+        116,
+        186,
+        33,
+        198,
+        206,
+        176
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "cluster",
+          "writable": true
+        },
+        {
+          "name": "book",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  104,
+                  101,
+                  100,
+                  103,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "cluster"
+              }
+            ]
+          }
+        },
+        {
+          "name": "vault",
+          "writable": true
+        },
+        {
+          "name": "leg"
+        },
+        {
+          "name": "ledger"
+        },
+        {
+          "name": "exchange_program"
+        },
+        {
+          "name": "market",
+          "writable": true
+        },
+        {
+          "name": "reserve",
+          "writable": true
+        },
+        {
+          "name": "outcome_mint",
+          "writable": true
+        },
+        {
+          "name": "hedge_token",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  104,
+                  101,
+                  100,
+                  103,
+                  101,
+                  45,
+                  116,
+                  111,
+                  107
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "cluster"
+              },
+              {
+                "kind": "account",
+                "path": "outcome_mint"
+              }
+            ]
+          }
+        },
+        {
+          "name": "mint"
+        },
+        {
+          "name": "token_program"
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
+        }
+      ],
+      "args": [
+        {
+          "name": "leg_index",
+          "type": "u8"
+        },
+        {
+          "name": "side",
+          "type": "u8"
+        }
+      ]
     },
     {
       "name": "register_leg",
@@ -852,6 +1151,19 @@
       ]
     },
     {
+      "name": "HedgeBook",
+      "discriminator": [
+        68,
+        227,
+        190,
+        100,
+        190,
+        158,
+        213,
+        57
+      ]
+    },
+    {
       "name": "Leg",
       "discriminator": [
         122,
@@ -1007,6 +1319,32 @@
         156,
         81,
         255
+      ]
+    },
+    {
+      "name": "HedgePlaced",
+      "discriminator": [
+        174,
+        169,
+        216,
+        73,
+        202,
+        80,
+        114,
+        78
+      ]
+    },
+    {
+      "name": "HedgeRedeemed",
+      "discriminator": [
+        56,
+        131,
+        123,
+        87,
+        161,
+        77,
+        62,
+        115
       ]
     },
     {
@@ -1202,6 +1540,11 @@
       "code": 6027,
       "name": "LiveWindowInvalid",
       "msg": "In-play window is out of range"
+    },
+    {
+      "code": 6028,
+      "name": "HedgeDoesNotHelp",
+      "msg": "A hedge must improve the vault's worst case"
     }
   ],
   "types": [
@@ -1775,6 +2118,125 @@
             "type": {
               "vec": "u64"
             }
+          }
+        ]
+      }
+    },
+    {
+      "name": "HedgeBook",
+      "docs": [
+        "Outcome tokens the vault holds as hedges, PDA [\"hedge\", cluster]. The",
+        "liability vector already nets them out; this records what to redeem."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "cluster",
+            "type": "pubkey"
+          },
+          {
+            "name": "yes",
+            "docs": [
+              "Tokens held per leg: YES side and NO side."
+            ],
+            "type": {
+              "array": [
+                "u64",
+                8
+              ]
+            }
+          },
+          {
+            "name": "no",
+            "type": {
+              "array": [
+                "u64",
+                8
+              ]
+            }
+          },
+          {
+            "name": "spent",
+            "docs": [
+              "USDC paid for hedges, and USDC they have paid back."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "redeemed",
+            "type": "u64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "HedgePlaced",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "cluster",
+            "type": "pubkey"
+          },
+          {
+            "name": "leg",
+            "type": "u8"
+          },
+          {
+            "name": "side",
+            "type": "u8"
+          },
+          {
+            "name": "usdc_in",
+            "type": "u64"
+          },
+          {
+            "name": "tokens",
+            "type": "u64"
+          },
+          {
+            "name": "worst_before",
+            "docs": [
+              "Largest liability minus cash, before and after."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "worst_after",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "HedgeRedeemed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "cluster",
+            "type": "pubkey"
+          },
+          {
+            "name": "leg",
+            "type": "u8"
+          },
+          {
+            "name": "side",
+            "type": "u8"
+          },
+          {
+            "name": "tokens",
+            "type": "u64"
+          },
+          {
+            "name": "paid",
+            "type": "u64"
           }
         ]
       }

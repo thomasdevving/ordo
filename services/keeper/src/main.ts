@@ -1,7 +1,17 @@
 import { readFileSync } from "node:fs";
 import { address, type Address } from "@solana/kit";
 import {
+  associatedTokenAddress,
   decodeCluster,
+  fetchAllHedgeBooks,
+  fetchExchange,
+  fetchMirrorRelayer,
+  hedge as hedgeIx,
+  openExchange,
+  quoteExchange,
+  fundExchange,
+  redeemHedge,
+  type HedgeBook,
   decodeLiveMarket,
   fetchAllClusters,
   fetchAllLiveMarkets,
@@ -21,6 +31,7 @@ import {
 import { buildPriorLive, type ClusterSpec } from "@predictorial/prior-builder";
 import { arg, connect, every, flag, loadSigner, log, send } from "@predictorial/service-common";
 import { decide, nextBase } from "./decide";
+import { exposed, HEDGE_DEFAULTS, planVaultHedge, redeemable, reserveTopUp } from "./hedge";
 import { LIVE_DEFAULTS, liveSeconds, planLive, type LegQuote, type LiveMemo } from "./live";
 
 // Cranks every cluster on the program: close at kickoff, resolve from the DFlow
@@ -34,6 +45,10 @@ import { LIVE_DEFAULTS, liveSeconds, planLive, type LegQuote, type LiveMemo } fr
 // kickoff the keeper turns live trading on, then every --live-interval seconds
 // re-fits the table to Kalshi's live prices, pauses betting on price jumps,
 // and ends it when a leg is decided or the game runs out.
+//
+// With --hedge, when an open cluster's exposure piles up on one outcome the
+// keeper covers it with single-leg tokens from the ledger program's outcome
+// exchange (devnet stand-in for DFlow), and redeems them once legs settle.
 
 const conn = connect();
 const keeper = await loadSigner(arg("keypair", "~/.config/solana/id.json")!);
@@ -48,6 +63,10 @@ const liveInterval = Number(arg("live-interval", "3")) * 1000;
 /** Clusters the live loop watches, refreshed by the crank. */
 const liveWatch = new Set<Address>();
 const liveMemo = new Map<string, LiveMemo>();
+const hedgeOn = flag("hedge");
+const lastHedge = new Map<string, number>();
+/** Hedging needs this keeper to be the exchange's relayer too; checked once. */
+let quoter: boolean | null = null;
 
 async function ledgersOf(c: Cluster): Promise<{ ledgers: Address[]; outcomes: LegOutcome[] }> {
   const ledgers: Address[] = [];
@@ -199,16 +218,94 @@ async function liveTick() {
   );
 }
 
+// ---------------------------------------------------------------------------
+// Hedging
+// ---------------------------------------------------------------------------
+
+/** Redeem every hedge whose leg has settled. Runs before the crank so a cluster resolves with its hedges paid back. */
+async function redeemSettled(addr: Address, c: Cluster, book: HedgeBook) {
+  if (!book.yes.some((v) => v > 0n) && !book.no.some((v) => v > 0n)) return;
+  const { ledgers, outcomes } = await ledgersOf(c);
+  for (const { leg, side } of redeemable(book, outcomes)) {
+    try {
+      const sig = await send(conn, keeper, [await redeemHedge({ payer: keeper, cluster: addr, ledger: ledgers[leg], leg, side, mint: c.mint })], 200_000);
+      log("hedge", "redeemed", { cluster: addr, leg, side, sig });
+    } catch (e) {
+      log("hedge", "redeem failed", { cluster: addr, leg, side, error: String(e instanceof Error ? e.message : e).slice(0, 300) });
+    }
+  }
+}
+
+async function maybeHedge(rows: { addr: Address; c: Cluster }[]) {
+  const now = Date.now();
+  const due = rows.filter(({ addr, c }) => c.status === 1 && c.keeper === keeper.address && now - (lastHedge.get(addr) ?? 0) >= HEDGE_DEFAULTS.every * 1000 && exposed(c));
+  if (!due.length) return;
+  if (quoter === null) quoter = (await fetchMirrorRelayer(conn.rpc)) === keeper.address;
+  if (!quoter) return log("hedge", "skipped: this keeper is not the exchange relayer", { clusters: due.length });
+  const tickers = new Map<Address, string[]>();
+  for (const { addr, c } of due) tickers.set(addr, await tickersOf(c));
+  const quotes = await kalshiQuotes([...new Set([...tickers.values()].flat())]);
+  for (const { addr, c } of due) {
+    lastHedge.set(addr, now);
+    const mids = tickers.get(addr)!.map((t) => {
+      const q = quotes.get(t);
+      return q && q.status === "active" ? q.mid : null;
+    });
+    const h = planVaultHedge(c, mids);
+    if (!h) continue;
+    try {
+      const { ledgers } = await ledgersOf(c);
+      const ledger = ledgers[h.leg];
+      let ex = await fetchExchange(conn.rpc, ledger);
+      if (!ex) {
+        const sig = await send(conn, keeper, [await openExchange({ relayer: keeper, ledger, usdcMint: c.mint, spread: h.spread, maxStale: HEDGE_DEFAULTS.maxStale })]);
+        log("hedge", "exchange opened", { cluster: addr, leg: h.leg, sig });
+        ex = await fetchExchange(conn.rpc, ledger);
+        if (!ex) throw new Error("exchange not visible after opening");
+      }
+      const topUp = reserveTopUp(ex.market, ex.reserve, h);
+      const ixs = [await quoteExchange({ relayer: keeper, ledger, yesPrice: h.yesPrice, spread: h.spread })];
+      if (topUp > 0n) ixs.push(await fundExchange({ funder: keeper, ledger, from: await associatedTokenAddress(keeper.address, c.mint), usdcMint: c.mint, amount: topUp }));
+      ixs.push(await hedgeIx({ keeper, cluster: addr, ledger, leg: h.leg, side: h.side, usdcIn: h.usdcIn, minTokens: h.tokens, mint: c.mint }));
+      const sig = await send(conn, keeper, ixs, 300_000);
+      log("hedge", "placed", {
+        cluster: addr,
+        leg: h.leg,
+        side: h.side,
+        usdc: Number(h.usdcIn) / 1e6,
+        tokens: Number(h.tokens) / 1e6,
+        ask: Number(h.ask) / 1e6,
+        worst: [Number(h.worstBefore) / 1e6, Number(h.worstAfter) / 1e6],
+        topUp: Number(topUp) / 1e6,
+        sig,
+      });
+    } catch (e) {
+      log("hedge", "hedge failed", { cluster: addr, leg: h.leg, side: h.side, error: String(e instanceof Error ? e.message : e).slice(0, 300) });
+    }
+  }
+}
+
 async function crankAll() {
   const now = Math.floor(Date.now() / 1000);
   const clusters = await fetchAllClusters(conn.rpc);
   const lives = new Map((await fetchAllLiveMarkets(conn.rpc)).map((l) => [l.live.cluster as string, l.live]));
+  const books = hedgeOn ? new Map((await fetchAllHedgeBooks(conn.rpc)).map((b) => [b.book.cluster as string, b.book])) : new Map<string, HedgeBook>();
   for (const { address: a, cluster } of clusters) {
     try {
+      const book = books.get(a);
+      if (book) await redeemSettled(address(a), cluster, book);
       await crank(address(a), cluster, now, lives.get(a) ?? null);
       if (liveOn) await watchForLive(address(a), cluster, now);
     } catch (e) {
       log("keeper", "crank failed", { cluster: a, error: String(e instanceof Error ? e.message : e) });
+    }
+  }
+  if (hedgeOn) {
+    try {
+      // Status as fetched at the top of the tick; the program rechecks everything.
+      await maybeHedge(clusters.map(({ address: a, cluster }) => ({ addr: address(a), c: cluster })));
+    } catch (e) {
+      log("hedge", "tick failed", { error: String(e instanceof Error ? e.message : e) });
     }
   }
 }
