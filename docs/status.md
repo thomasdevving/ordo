@@ -23,10 +23,10 @@ launch. Last checked 4 December 2026.
     proposal. This trusts the operator; see [security.md](security.md).
   - The NFL title race settles from real mainnet DFlow ledgers, copied by the
     relayer.
-  - Crypto legs settle from the first Pyth price update after the settle
-    time, checked on-chain, so nobody can choose the price. The relayer
-    fetches that update from Hermes and posts it; Hermes needs a Pyth API key,
-    which isn't set yet. The crypto pool settles 1 January 2027.
+  - Crypto legs (SOL and BTC year-end prices) settle the same way, from their
+    Kalshi markets' DFlow ledgers, on 1 January 2027. The program can settle
+    from a verified Pyth price instead, but Pyth's price service now needs a
+    paid API key, so that path is switched off.
 - **Liquidity:** every pool is funded by the operator's services key. The
   program lets anyone deposit while a pool is funding, but in practice the
   operator is the only LP.

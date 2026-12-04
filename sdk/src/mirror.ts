@@ -6,8 +6,9 @@ import { mirrorConfigAddress, mirrorLedgerAddress, oracleAddress, programDataAdd
 
 // Instructions for the devnet ledger mirror. The relayer copies mainnet DFlow
 // ledgers byte for byte, except the settlement bytes: a result is proposed,
-// can be challenged for CHALLENGE_SECONDS, then anyone finalizes it. Crypto
-// legs skip the relayer and settle from a Pyth price update.
+// can be challenged for CHALLENGE_SECONDS, then anyone finalizes it. The
+// program can also settle a leg from a Pyth price update (register_oracle,
+// settle_from_pyth); Ordo's devnet beta doesn't use that path.
 
 /** Offsets in a DFlow ledger that only settlement may change. */
 export const RESULT_OFFSET = 561;
@@ -99,6 +100,24 @@ export async function challengeResult(authority: TransactionSigner, source: Addr
       { address: await proposalAddress(source), role: AccountRole.WRITABLE },
       { address: LEDGER_MIRROR_PROGRAM_ID, role: AccountRole.READONLY },
       { address: await programDataAddress(LEDGER_MIRROR_PROGRAM_ID), role: AccountRole.READONLY },
+    ],
+    enc(source),
+  );
+}
+
+/**
+ * Upgrade authority only: close a leg's oracle spec so its result is proposed
+ * from the mainnet ledger like any other leg. Rent goes to the authority.
+ */
+export async function removeOracle(authority: TransactionSigner, source: Address): Promise<Instruction> {
+  return ix(
+    "remove_oracle",
+    [
+      signerMeta(authority, true),
+      { address: LEDGER_MIRROR_PROGRAM_ID, role: AccountRole.READONLY },
+      { address: await programDataAddress(LEDGER_MIRROR_PROGRAM_ID), role: AccountRole.READONLY },
+      { address: await mirrorLedgerAddress(source), role: AccountRole.READONLY },
+      { address: await oracleAddress(source), role: AccountRole.WRITABLE },
     ],
     enc(source),
   );

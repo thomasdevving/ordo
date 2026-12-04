@@ -16,7 +16,7 @@
 
 The devnet ledger-mirror program adds its own accounts: `MirrorConfig`
 (relayer key), mirrored ledgers (`ledger`, source), result proposals, oracle
-specs for Pyth legs, and for hedging an `ExchangeMarket` (`exchange`, ledger)
+specs for Pyth legs (supported, unused on devnet), and for hedging an `ExchangeMarket` (`exchange`, ledger)
 with its YES and NO mints and a USDC reserve. The exchange is a stand-in for
 DFlow's outcome tokens: the relayer quotes a YES price, buyers pay that price
 plus a spread, and each token redeems for $1 once the ledger settles its way.
@@ -91,7 +91,6 @@ Kalshi schedule + prices ──► lister ──► create_cluster / update_base
                                                 │
 mainnet DFlow ledgers ──► relayer ──► devnet mirror (beta) ──► resolve_cluster
                             │  copies bytes; results go propose_result ─(30 min, challengeable)─► finalize_result
-Pyth PriceUpdateV2 ──► settle_from_pyth (crypto legs, anyone) ──┘
                                                 │
 emit_cpi events ──► indexer (log subscription + poll) ──► HTTP API ──► app, dashboard, leaderboard
                                                 │

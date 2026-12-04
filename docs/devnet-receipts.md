@@ -4,8 +4,8 @@ The instructions of both programs, run on Solana devnet on 4 December 2026. Thes
 used the programs as deployed that morning; the [security fixes](security.md) were deployed
 later the same day. They change the accounts some instructions take and refuse a few things
 these runs didn't do (voiding an open pool, settling with hedges outstanding). Not shown here: one-time setup (`init_config`, `init_mirror_config`), key
-changes (`set_admin`, `set_relayer`), `withdraw_exchange`, and `settle_from_pyth`, which can't
-run before a real settle time and is covered by LiteSVM (last section).
+changes (`set_admin`, `set_relayer`), `withdraw_exchange`, and `settle_from_pyth`, which Ordo
+no longer uses and LiteSVM covers (last section).
 
 - combo-amm [`3mM5F89k…`](https://explorer.solana.com/address/3mM5F89kY5tUsziz8gDmAro3JVPH6e1UA1xSdkxMBpPD?cluster=devnet)
 - ledger-mirror [`6wGrPDQS…`](https://explorer.solana.com/address/6wGrPDQSWTPToFXg4fTUTqbbyoQM7J8cojmroqMFoZYk?cluster=devnet)
@@ -128,41 +128,21 @@ This run used the program as it was before the [security fixes](security.md) of
 the program now enforces: resolving refuses while hedges are outstanding, and
 redeeming refuses while the pool is still trading.
 
-## Crypto legs settle from Pyth
+## Crypto legs settle from Kalshi
 
-The SOL and BTC legs have an oracle spec, so the relayer can't propose a result for them.
+The SOL and BTC legs were first set up to settle from Pyth. Since August 2026 Pyth's price
+service needs a paid API key, so on 4 December the upgrade authority removed both oracle
+specs. Without one, a leg takes a relayer proposal like every other leg, so these two now
+settle from the DFlow ledgers of their Kalshi markets on 1 January 2027.
 
 | Instruction | What happened | Transaction |
 |---|---|---|
 | `register_oracle` | SOL/USD feed, YES if above $99.99 at 2027-01-01 05:00 UTC | [`4LgW7FFm…`](https://explorer.solana.com/tx/4LgW7FFm7pyFRpdYaGiHmyc8widuHZJqY3xi3EXpv3vC3hcC86TmMztU5gwdMLEFtUos7zrcL8AbCxPYtBNJDtkE?cluster=devnet) |
 | `register_oracle` | BTC/USD feed, YES if between $60,000 and $64,999.99 at the same time | [`3k7cd3ur…`](https://explorer.solana.com/tx/3k7cd3urMcaKKRGE3kv9gFLmXDw7XmeVrFMyHGPLsuNWRgD1AXGtTc987PQ565f2j3zxjJrcMc6MXXAw4f8pxkgz?cluster=devnet) |
+| `remove_oracle` | SOL leg handed back to proposals | [`4jQqL5Ue…`](https://explorer.solana.com/tx/4jQqL5UededgRzBcPFVpHDA2pP9A3ne5S1FDVmDZMiwtEEgZ5pTZ7fZmTF1JBPnCsdchbQHwjLU5jYQWAWqpJYFe?cluster=devnet) |
+| `remove_oracle` | BTC leg handed back to proposals | [`2Q5oSScr…`](https://explorer.solana.com/tx/2Q5oSScr12RFvcRAYd73yT1yPpKde99NcuoRq3MB464wUidwaJNdFWnt8F9QQroqAw4MS2doPocudZq9iTAFAoWU?cluster=devnet) |
 
-`settle_from_pyth` only takes the first Pyth update at or after the settle time, so the real
-legs can't settle before 1 January 2027. When they are due, the relayer fetches that update
-from Hermes, has Wormhole verify it, posts it and settles the leg in one transaction
-(`services/relayer/src/pyth.ts`). Hermes needs a Pyth API key, so the full settlement hasn't
-run on devnet yet. `scripts/src/devnet-pyth.ts` runs everything up to it without a key: it
-rebuilds the latest update Pyth's own pusher posted to devnet from its transactions and posts
-it through the relayer's instructions.
-
-| Instruction | What happened | Transaction |
-|---|---|---|
-| `init_encoded_vaa / write_encoded_vaa` | Create the VAA account and write the first 721 bytes | [`P9byf7Fw…`](https://explorer.solana.com/tx/P9byf7FwW4XupUoQdKhoZYr6F24asiZ892NKyzPQPYRbSTZktHXTnyEtkhFgrXqFt4k3D8tPNdpSqM9QCr4XeK6?cluster=devnet) |
-| `verify_encoded_vaa_v1` | Wormhole checks every guardian signature | [`2yUYcVfi…`](https://explorer.solana.com/tx/2yUYcVfigfPKZr1FJstCs7cNMd5maqcKUTCtKSpayvgUvUoTVt3ksJ4LcezzRL997ueSDsYXD7AFh3Jhxs462eiv?cluster=devnet) |
-| `post_update / close_encoded_vaa` | Pyth's receiver writes a fully verified price update | [`4DNAtkNb…`](https://explorer.solana.com/tx/4DNAtkNbrDNw2nkNnY6mHo4enJPiKQiCuRe3ZkEZ2n6yYT18cE1GwDYxdKDhKs3WsMFps1k1BYSQzxKcZmdCfey1?cluster=devnet) |
-| `reclaim_rent` | Close the price update, rent back | [`5wkSSP4S…`](https://explorer.solana.com/tx/5wkSSP4SssGzAt3fcMLfizTDBUrKx3LYi8E4a25Epnj3NVM9kapoTbFwwoYs2Ps9L5adnb5LCHbPobdR3358RpQ4?cluster=devnet) |
-| `register_oracle` | A throwaway leg settling ten minutes later | [`5WxhoXTp…`](https://explorer.solana.com/tx/5WxhoXTpVnpDWuaE7zq5agQnbVWnP21dbJZwruYqDmaLAB9uuQ1VjnfZpuJUDy9BAz1WeALE2xqGbKAmpzJJyVgB?cluster=devnet) |
-
-What the run checked:
-
-- the posted account belongs to Pyth's receiver, is fully verified, and holds the same feed,
-  price and publish time as Pyth's own push;
-- `settle_from_pyth` takes that account's verification and feed, then refuses it with
-  `OutsideWindow`, since it was published before the throwaway leg's settle time;
-- after that failure the encoded VAA account is closed again and the leg is still pending.
-
-With `PYTH_API_KEY` set, the script also settles a throwaway leg 40 seconds after
-registering it, the same way the relayer will. LiteSVM covers the program side in
+The program keeps `settle_from_pyth` for a later mainnet version. LiteSVM covers it in
 `programs/ledger-mirror/tests/mirror.rs`:
 
 - a full-verified update settles the leg;

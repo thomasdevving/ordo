@@ -9,7 +9,7 @@ Ordo holds no real money: devnet only, test USDC only.
 
 | Role | Key | What it can do |
 |---|---|---|
-| Upgrade authority | deployer `74wFYp5K…` | Replace either program; replace the mirror's relayer; strike a proposed game result inside its 30-minute window. Kept off every server. |
+| Upgrade authority | deployer `74wFYp5K…` | Replace either program; replace the mirror's relayer; strike a proposed result inside its 30-minute window; remove a leg's Pyth oracle so it settles from proposals. Kept off every server. |
 | Admin | services key `GFsQKMzb…` | Register legs, set the treasury, set the protocol fee within its cap. |
 | Relayer | services key | Propose game results from Kalshi, register crypto strikes, quote and fund the devnet outcome exchange. |
 | Keeper | services key | Post price updates to open pools (each move bounded), run the live loop, hedge, close and resolve pools. |
@@ -90,14 +90,12 @@ nothing has real value, but each would have to be dealt with first.
   authority can strike a wrong proposal, and that is the same operator. On
   mainnet these legs would read DFlow's ledgers directly (the NFL title race
   already does).
-- **Crypto results need a Hermes API key.** The relayer settles a crypto leg
-  by posting the first Pyth update after its settle time, fetched from
-  Hermes, and the program checks it. Since Pyth's August 2026 upgrade, Hermes
-  needs an API key, and the relayer has none yet. The update only has to be
-  *published* within 15 minutes of settle time; it can be posted later. If
-  nobody posts one before the pool's deadline, the leg stays pending and the
-  pool voids, refunding everyone. Anyone with a key can post it; no trust is
-  needed in who does.
+- **Crypto results come from the operator too.** The SOL and BTC legs were
+  meant to settle from a verified Pyth price, which needs nobody's trust.
+  Pyth's price service now needs a paid API key, so the upgrade authority
+  removed their oracle specs (`remove_oracle`) and they settle from Kalshi
+  through relayer proposals, like the game legs. The Pyth path stays in the
+  program, tested, for a mainnet version.
 - **`config.ledger_program` is trusted completely.** combo-amm reads leg results
   from whichever program the config names. Today that is ledger-mirror;
   replacing it is an upgrade-authority action.
@@ -121,9 +119,8 @@ nothing has real value, but each would have to be dealt with first.
 
 - combo-amm: 71 tests (unit, guards, hedging, lifecycle, live, fuzz,
   compute), including one per fix above.
-- ledger-mirror: 15 tests, including layout write-once, pre-funded addresses,
-  relayer replacement, one-way settlement, strike checks and first-update-only.
+- ledger-mirror: 16 tests, including layout write-once, pre-funded addresses,
+  relayer replacement, one-way settlement, strike checks, first-update-only
+  and handing a price leg back to proposals.
 - TypeScript: SDK 53, app 41, indexer 19, keeper 29, lister 18, blinks 10,
-  common 6, relayer 8.
-- `scripts/src/devnet-pyth.ts`: posts a real Pyth update through the
-  relayer's instructions on devnet and checks settle_from_pyth's refusals.
+  common 6, relayer 2.

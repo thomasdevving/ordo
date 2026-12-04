@@ -242,6 +242,22 @@ impl Env {
         self.send(&[ix], &[who])
     }
 
+    fn remove_oracle(&mut self, who: &Keypair, source: Pubkey) -> Result<(), String> {
+        let ix = Instruction {
+            program_id: ledger_mirror::ID,
+            accounts: ledger_mirror::accounts::RemoveOracle {
+                authority: who.pubkey(),
+                program: ledger_mirror::ID,
+                program_data: self.program_data,
+                mirror: mirror(&source),
+                oracle: oracle(&source),
+            }
+            .to_account_metas(None),
+            data: ledger_mirror::instruction::RemoveOracle { source }.data(),
+        };
+        self.send(&[ix], &[who])
+    }
+
     fn data(&self, source: &Pubkey) -> Vec<u8> {
         self.svm.get_account(&mirror(source)).unwrap().data
     }
@@ -442,4 +458,23 @@ fn only_the_first_pyth_update_after_settle_time_counts() {
     let first = env.price_update_after(receiver, true, FEED, 10_050_000_000, 5_000_000, settle + 1, settle - 1);
     env.settle_pyth(s, first).unwrap();
     assert_eq!(env.data(&s)[RESULT_OFFSET], b'Y');
+}
+
+#[test]
+fn the_upgrade_authority_can_hand_a_price_leg_back_to_proposals() {
+    let mut env = Env::new();
+    let s = env.create();
+    env.register_oracle(s, sol_above_100(START + 3600)).unwrap();
+    assert!(env.propose(s, b'Y').unwrap_err().contains("OracleLeg"));
+    // The relayer can't drop the oracle to propose a result of its choosing.
+    let r = env.relayer();
+    assert!(env.remove_oracle(&r, s).unwrap_err().contains("Unauthorized"));
+    let a = env.authority.insecure_clone();
+    env.remove_oracle(&a, s).unwrap();
+    assert!(!env.exists(&oracle(&s)));
+    // Now it settles like a game leg: proposal, window, finalize.
+    env.propose(s, b'N').unwrap();
+    env.warp(START + 31 * 60);
+    env.finalize(s).unwrap();
+    assert_eq!((env.data(&s)[RESULT_OFFSET], env.data(&s)[SETTLED_FLAG_OFFSET]), (b'N', 1));
 }

@@ -252,6 +252,17 @@ pub mod ledger_mirror {
         Ok(())
     }
 
+    /// The upgrade authority hands a price leg back to result proposals: the
+    /// oracle spec is closed, so the relayer proposes the mainnet result and
+    /// it lands through the challenge window like any other leg.
+    pub fn remove_oracle(ctx: Context<RemoveOracle>, source: Pubkey) -> Result<()> {
+        let info = ctx.accounts.mirror.to_account_info();
+        require_keys_eq!(*info.owner, crate::ID, MirrorError::NotAMirror);
+        require!(!is_settled(&info.try_borrow_data()?), MirrorError::Settled);
+        emit!(OracleRemoved { source });
+        Ok(())
+    }
+
     // ---- devnet stand-in for DFlow outcome tokens (see exchange.rs) ----
 
     pub fn open_exchange(ctx: Context<OpenExchange>, spread: u32, max_stale: u32) -> Result<()> {
@@ -437,6 +448,22 @@ pub struct RegisterOracle<'info> {
 
 #[derive(Accounts)]
 #[instruction(source: Pubkey)]
+pub struct RemoveOracle<'info> {
+    #[account(mut)]
+    pub authority: Signer<'info>,
+    #[account(constraint = program.programdata_address()? == Some(program_data.key()))]
+    pub program: Program<'info, crate::program::LedgerMirror>,
+    #[account(constraint = program_data.upgrade_authority_address == Some(authority.key()) @ MirrorError::Unauthorized)]
+    pub program_data: Account<'info, ProgramData>,
+    /// CHECK: owner and settled flag are checked in the handler.
+    #[account(seeds = [LEDGER_SEED, source.as_ref()], bump)]
+    pub mirror: UncheckedAccount<'info>,
+    #[account(mut, close = authority, seeds = [ORACLE_SEED, source.as_ref()], bump = oracle.bump)]
+    pub oracle: Account<'info, OracleSpec>,
+}
+
+#[derive(Accounts)]
+#[instruction(source: Pubkey)]
 pub struct SettleFromPyth<'info> {
     #[account(seeds = [ORACLE_SEED, source.as_ref()], bump = oracle.bump)]
     pub oracle: Account<'info, OracleSpec>,
@@ -465,6 +492,11 @@ pub struct ResultFinalized {
     pub source: Pubkey,
     pub result: u8,
     pub by_oracle: bool,
+}
+
+#[event]
+pub struct OracleRemoved {
+    pub source: Pubkey,
 }
 
 #[event]

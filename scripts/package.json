@@ -8,12 +8,11 @@
     "typecheck": "tsc --noEmit -p .",
     "e2e": "tsx src/devnet-e2e.ts",
     "admin": "tsx src/admin.ts",
-    "oracles": "tsx src/register-oracles.ts",
     "lifecycle": "tsx src/devnet-lifecycle.ts",
     "live": "tsx src/devnet-live.ts",
     "carry": "tsx src/devnet-carry.ts",
     "hedge": "tsx src/devnet-hedge.ts",
-    "pyth": "tsx src/devnet-pyth.ts"
+    "remove-oracles": "tsx src/remove-oracles.ts"
   },
   "dependencies": {
     "@predictorial/sdk": "workspace:*",

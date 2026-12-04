@@ -999,6 +999,89 @@
       ]
     },
     {
+      "name": "remove_oracle",
+      "docs": [
+        "The upgrade authority hands a price leg back to result proposals: the",
+        "oracle spec is closed, so the relayer proposes the mainnet result and",
+        "it lands through the challenge window like any other leg."
+      ],
+      "discriminator": [
+        60,
+        93,
+        51,
+        197,
+        182,
+        42,
+        170,
+        26
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "program",
+          "address": "6wGrPDQSWTPToFXg4fTUTqbbyoQM7J8cojmroqMFoZYk"
+        },
+        {
+          "name": "program_data"
+        },
+        {
+          "name": "mirror",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  101,
+                  100,
+                  103,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "source"
+              }
+            ]
+          }
+        },
+        {
+          "name": "oracle",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  111,
+                  114,
+                  97,
+                  99,
+                  108,
+                  101
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "source"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "source",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
       "name": "set_relayer",
       "docs": [
         "The program's upgrade authority names a new relayer (for example after",
@@ -1405,6 +1488,19 @@
         49,
         38,
         60
+      ]
+    },
+    {
+      "name": "OracleRemoved",
+      "discriminator": [
+        62,
+        112,
+        125,
+        81,
+        128,
+        93,
+        194,
+        96
       ]
     },
     {
@@ -1817,6 +1913,18 @@
           {
             "name": "settle_time",
             "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "OracleRemoved",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "source",
+            "type": "pubkey"
           }
         ]
       }

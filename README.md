@@ -132,7 +132,7 @@ trusted with.
 | Layer | Solana libraries | What they do here |
 | --- | --- | --- |
 | Program (`programs/combo-amm`) | `anchor-lang` 1.2, `anchor-spl` (Token and Token-2022 via `token_interface`), `solana-sha256-hasher` | Accounts, PDAs, zero-copy cluster state, `transfer_checked` CPIs, events |
-| Ledger mirror (`programs/ledger-mirror`) | `anchor-lang`, `anchor-spl` | Byte-for-byte copies of DFlow ledgers for the devnet beta, result proposals and Pyth settlement, and the devnet stand-in outcome exchange used for hedging |
+| Ledger mirror (`programs/ledger-mirror`) | `anchor-lang`, `anchor-spl` | Byte-for-byte copies of DFlow ledgers for the devnet beta, result proposals, optional Pyth settlement, and the devnet stand-in outcome exchange used for hedging |
 | Settlement | DFlow ledger accounts (`pReDicTmksnPfkfiz33ndSdbe2dY43KYPg4U2dbvHvb`) | Reads Kalshi results onchain: owner, size and tag checks, then the result byte |
 | Program tests | `litesvm`, `solana-message`, `solana-transaction`, `solana-keypair`, `spl-token-interface`, `proptest` | In-process lifecycle, guard, compute-unit and solvency-fuzz tests |
 | SDK (`sdk`) | `@solana/kit` 5.5 | Addresses, codecs, PDAs, RPC reads and `getProgramAccounts` filters, instruction builders from the Anchor IDL |
@@ -146,7 +146,7 @@ trusted with.
 |---|---|
 | `crates/amm-math` | Fixed-point (Q62) exp/ln, outcome sets, LMSR quotes, fee schedule. No Solana deps. |
 | `programs/combo-amm` | The Anchor program: 16 instructions (including `set_live`, `hedge`, `redeem_hedge`), LiteSVM tests, compute benchmark, solvency fuzz. |
-| `programs/ledger-mirror` | Devnet program: mirrored DFlow ledgers, result proposals and challenges, Pyth settlement, and the stand-in outcome exchange (15 instructions). |
+| `programs/ledger-mirror` | Devnet program: mirrored DFlow ledgers, result proposals and challenges, optional Pyth settlement, and the stand-in outcome exchange (16 instructions). |
 | `sdk` | TypeScript client: account decoding, exact quote mirror, instruction builders, prior builder, Blink links. |
 | `services/prior-builder` | Kalshi prices → joint prior → `create_cluster`. |
 | `services/lister` | Lists Kalshi games, props and DFlow futures as pools, proposes game results, and runs the test-USDC faucet. |
@@ -262,10 +262,9 @@ relayer.
 
 | Leg | How the result lands | Who can stop a wrong one |
 |---|---|---|
-| Games and futures | `propose_result` (relayer) opens a 30-minute window; `finalize_result` (anyone) writes it afterwards | The program's upgrade authority, with `challenge_result` inside the window |
-| Crypto (SOL, BTC) | `settle_from_pyth` (anyone) with a Pyth `PriceUpdateV2` account | Nobody needs to: the program checks the receiver owner, full Wormhole verification, the feed id, that it is the first update after settle time (its previous publish time is before it, its own within 15 minutes after) and a confidence under 1%, then compares against the strike read from Kalshi (`scripts/src/register-oracles.ts`) |
+| Games, futures and crypto | `propose_result` (relayer) opens a 30-minute window; `finalize_result` (anyone) writes it afterwards | The program's upgrade authority, with `challenge_result` inside the window |
 
-A leg settles one way only: a crypto leg with an oracle spec can't take a proposal, and a leg with a pending proposal can't get an oracle. For crypto legs the relayer fetches the first update after settle time from Hermes, has Wormhole verify it and settles the leg (`services/relayer/src/pyth.ts`); Hermes needs a Pyth API key (`PYTH_API_KEY`). If nobody posts the update before the pool's deadline, the leg stays pending and the pool voids, refunding everyone. Combo-amm events
+All legs, including the SOL and BTC year-end prices, settle from the DFlow ledger of their Kalshi market. The program can also settle a leg from a verified Pyth price (`register_oracle`, `settle_from_pyth`, first update after settle time only), but Pyth's price service now needs a paid key, so Ordo doesn't use it; `remove_oracle` (upgrade authority) handed the two crypto legs back to proposals. Combo-amm events
 go out through `emit_cpi`, so a long log can't truncate them; the indexer reads
 them from the inner instructions.
 
