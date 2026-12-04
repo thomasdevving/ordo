@@ -128,9 +128,8 @@ function SoonSection({ title, games, now, sports, card, limit }: { title: string
   const all = dayPages(now);
   const counts = all.map((p) => filtered.filter((m) => m.closeTime >= p.from && m.closeTime < p.to).length);
   const pages = all.filter((p, i) => p.key !== "later" || counts[i] > 0);
-  // Open on the first day with games until the visitor pages themselves.
-  const auto = pages.find((_, i) => counts[i] > 0) ?? pages[0];
-  const index = Math.max(0, pages.findIndex((p) => p.key === (picked ?? auto.key)));
+  // Always open on today; the empty state points to the next day with games.
+  const index = Math.max(0, pages.findIndex((p) => p.key === (picked ?? "d0")));
   const page = pages[index];
   const shown = filtered.filter((m) => m.closeTime >= page.from && m.closeTime < page.to);
   const go = (i: number) => setPicked(pages[i].key);
