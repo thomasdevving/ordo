@@ -2,16 +2,18 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useWalletAccountTransactionSendingSigner } from "@solana/react";
 import type { UiWalletAccount } from "@wallet-standard/react";
 import { IconChevronUp, IconExternalLink, IconTicket, IconTrash, IconX } from "@tabler/icons-react";
-import type { OutcomeSet, Position, Quote } from "@predictorial/sdk";
+import { associatedTokenAddress, type OutcomeSet, type Position, type Quote } from "@predictorial/sdk";
+import type { Address } from "@solana/kit";
 import { useComboQuote } from "../components/ComboSlip";
 import { explorerTx, planBuy, planEdit, planRoll } from "../chain/onchain";
 import { CHAIN, explainSimulation, useDevnetAccount, useTx, useUsdcBalance } from "../chain/useTx";
 import { RPC_URL } from "../config";
 import { odds } from "../data/markets";
-import { loadPool } from "../data/pool";
+import { loadPool, rpc } from "../data/pool";
+import { useName } from "../data/social";
 import { hasPicks, naivePrice, selectionLabel, type Pick } from "../sim/combo";
 import { marginals, quoteCashOut, type Sim } from "../sim/engine";
-import { usdc } from "../format";
+import { shortAddr, usdc } from "../format";
 import { ShareSlip } from "../components/ShareSlip";
 import { WalletButton } from "../components/WalletButton";
 
@@ -50,6 +52,8 @@ interface Props {
   onPlaced: () => void;
   carry: Carry | null;
   onDropCarry: () => void;
+  /** Wallet whose bet this slip copies; it earns the referral share of the fee. */
+  copiedFrom: string | null;
 }
 
 export function BetSlip(props: Props) {
@@ -128,7 +132,7 @@ function carriedAmount(carry: Carry | null, sim: Sim): { amount: bigint | null; 
   return q.ok ? { amount: q.total, why: null } : { amount: null, why: q.reason ?? "This bet can't be cashed out right now." };
 }
 
-function SlipBody({ pool, sim, picks, onRemove, stake, onStake, onPracticeBuy, practiceBalance, faucet, onPlaced, carry: carryIn, onDropCarry }: Props & { pool: SlipPool; sim: Sim }) {
+function SlipBody({ pool, sim, picks, onRemove, stake, onStake, onPracticeBuy, practiceBalance, faucet, onPlaced, carry: carryIn, onDropCarry, copiedFrom }: Props & { pool: SlipPool; sim: Sim }) {
   const selection = { picks };
   const carry = pool.mode === "live" ? carryIn : null;
   const carried = carriedAmount(carry, sim);
@@ -144,6 +148,7 @@ function SlipBody({ pool, sim, picks, onRemove, stake, onStake, onPracticeBuy, p
   return (
     <div className="slip-body">
       <p className="slip-game">{pool.title}</p>
+      {copiedFrom && pool.mode === "live" && !carry && <CopiedNote from={copiedFrom} />}
       <ul className="slip-picks">
         {picks.map((p, i) =>
           p ? (
@@ -252,6 +257,7 @@ function SlipBody({ pool, sim, picks, onRemove, stake, onStake, onPracticeBuy, p
             onPlaced={onPlaced}
             carry={carried.why ? null : carry}
             onCarried={onDropCarry}
+            referrer={carry ? null : copiedFrom}
           />
           {!set.isEmpty() && <ShareSlip key={`${pool.address}:${set.toHex()}`} cluster={pool.address} set={set} stake={Number(stake) || null} label={label} odds={odds(joint)} />}
         </>
@@ -270,6 +276,24 @@ interface PlaceProps {
   onPlaced: () => void;
   carry: Carry | null;
   onCarried: () => void;
+  referrer: string | null;
+}
+
+function CopiedNote({ from }: { from: string }) {
+  const name = useName(from);
+  return (
+    <p className="copied">
+      Copying <a href={`#/u/${from}`}>{name ?? shortAddr(from)}</a>'s bet. They earn part of the fee; your price is the same.
+    </p>
+  );
+}
+
+/** The referrer's USDC account, when it exists and isn't the bettor's own. */
+async function referralAccount(referrer: string | null, bettor: string, mint: Address): Promise<Address | undefined> {
+  if (!referrer || referrer === bettor) return undefined;
+  const ata = await associatedTokenAddress(referrer as Address, mint);
+  const info = await rpc.getAccountInfo(ata, { encoding: "base64", commitment: "confirmed" }).send().catch(() => null);
+  return info?.value ? ata : undefined;
 }
 
 function LivePlace(p: PlaceProps) {
@@ -285,7 +309,7 @@ function LivePlace(p: PlaceProps) {
   return <Signed key={account.address} account={account} {...p} />;
 }
 
-function Signed({ account, sim, set, label, quote, stake, faucet, onPlaced, carry, onCarried }: PlaceProps & { account: UiWalletAccount }) {
+function Signed({ account, sim, set, label, quote, stake, faucet, onPlaced, carry, onCarried, referrer }: PlaceProps & { account: UiWalletAccount }) {
   const signer = useWalletAccountTransactionSendingSigner(account, CHAIN);
   const [moved, setMoved] = useState<Carry | null>(null);
   const tx = useTx(signer, () => {
@@ -305,7 +329,7 @@ function Signed({ account, sim, set, label, quote, stake, faucet, onPlaced, carr
         if (!to) throw new Error("Could not read that game from devnet. Try again in a moment.");
         return planRoll(ctx, carry.position, carry.label, { address: sim.address as never, cluster: to.cluster, live: to.live, set, label });
       });
-    if (stake) void tx.prepare(sim.address, (ctx) => planBuy(ctx, set, stake, label));
+    if (stake) void tx.prepare(sim.address, async (ctx) => planBuy(ctx, set, stake, label, undefined, await referralAccount(referrer, account.address, ctx.cluster.mint)));
   };
 
   if (tx.phase === "done" && tx.signature)

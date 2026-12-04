@@ -8,8 +8,14 @@ export type Route =
   | { page: "bets" }
   | { page: "practice" }
   | { page: "how" }
-  /** A shared combo: loads it into the slip, then opens the game. */
-  | { page: "combo"; cluster: string; set: string; amount?: number };
+  /** A bettor's public record. */
+  | { page: "profile"; address: string }
+  | { page: "leaders" }
+  | { page: "group"; id: string }
+  /** A shared combo: loads it into the slip, then opens the game. `ref` is the wallet that shared it. */
+  | { page: "combo"; cluster: string; set: string; amount?: number; ref?: string };
+
+const ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 
 export function parseRoute(hash: string): Route {
   const parts = hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
@@ -28,8 +34,20 @@ export function parseRoute(hash: string): Route {
       return { page: "how" };
     case "c":
       return parts[1] && /^[0-9a-f]{64}$/i.test(parts[2] ?? "")
-        ? { page: "combo", cluster: parts[1], set: parts[2], ...(Number(parts[3]) > 0 ? { amount: Number(parts[3]) } : {}) }
+        ? {
+            page: "combo",
+            cluster: parts[1],
+            set: parts[2],
+            ...(Number(parts[3]) > 0 ? { amount: Number(parts[3]) } : {}),
+            ...(ADDRESS.test(parts[4] ?? "") ? { ref: parts[4] } : {}),
+          }
         : { page: "home" };
+    case "u":
+      return ADDRESS.test(parts[1] ?? "") ? { page: "profile", address: parts[1] } : { page: "leaders" };
+    case "leaders":
+      return { page: "leaders" };
+    case "g":
+      return /^[\w-]{4,32}$/.test(parts[1] ?? "") ? { page: "group", id: parts[1] } : { page: "leaders" };
     case "sports":
       return { page: "home" };
     default:
@@ -46,7 +64,11 @@ export function href(r: Route): string {
     case "landing":
       return "#/";
     case "combo":
-      return `#/c/${r.cluster}/${r.set}${r.amount ? `/${r.amount}` : ""}`;
+      return `#/c/${r.cluster}/${r.set}${r.ref ? `/${r.amount ?? 0}/${r.ref}` : r.amount ? `/${r.amount}` : ""}`;
+    case "profile":
+      return `#/u/${r.address}`;
+    case "group":
+      return `#/g/${r.id}`;
     default:
       return `#/${r.page}`;
   }

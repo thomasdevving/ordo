@@ -78,7 +78,9 @@ export function comboPrice(c: Cluster, set: OutcomeSet): { p: number; odds: numb
 
 /** Where the full app opens this combo in its bet slip. */
 export function appComboUrl(app: string, link: ComboLink): string {
-  return `${app.replace(/\/$/, "")}/#/c/${link.cluster}/${link.set.toHex()}${link.amount ? `/${link.amount}` : ""}`;
+  // The sharer rides along, so a bet placed in the app credits them like the Blink does.
+  const tail = link.ref ? `/${link.amount ?? 0}/${link.ref}` : link.amount ? `/${link.amount}` : "";
+  return `${app.replace(/\/$/, "")}/#/c/${link.cluster}/${link.set.toHex()}${tail}`;
 }
 
 /** Solana Actions GET body for a combo link. */

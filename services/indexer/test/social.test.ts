@@ -112,4 +112,29 @@ describe("bettor records", () => {
     expect(r.totals.roiBps).toBe(7222);
     expect(r.totals.winRate).toBeCloseTo(2 / 3);
   });
+
+  it("counts bets copied from this bettor's slips and what they earned", () => {
+    const store = new Store();
+    cluster(store, "S", "open");
+    book(store, "mine", "S", [1], 1_000_000n, 500_000n);
+    const copy = (sig: string, by: string, fee: string | undefined) =>
+      store.trades.push({ sig, slot: 1, time: T0, cluster: "S", owner: by, position: sig, set: "00", shares: "1", cost: "1", fee: "1", integrator: owner, feeIntegrator: fee, priceBefore: 0.5, b: "1" });
+    copy("c1", "Fan1", "1200");
+    copy("c2", "Fan1", "800");
+    copy("c3", "Fan2", undefined); // from a snapshot written before fees were kept per trade
+    const r = bettorRecord(store, owner, () => 0n);
+    expect(r.copies).toEqual({ trades: 3, copiers: 2, earned: 2000n });
+    expect(r.bets).toHaveLength(1);
+  });
+});
+
+describe("game names for records", () => {
+  it("keeps a pool's name and labels after it leaves the market list", () => {
+    const file = join(mkdtempSync(join(tmpdir(), "ordo-games-")), "social.json");
+    const s = new Social(file);
+    s.rememberGames([{ address: "P1", name: "Philadelphia vs Atlanta", category: "NBA", legs: [{ label: "Philadelphia win" }, { label: "Over 226.5 points" }] }]);
+    s.rememberGames([]);
+    const again = new Social(file);
+    expect(again.gamesFor(["P1", "P2"])).toEqual({ P1: { name: "Philadelphia vs Atlanta", category: "NBA", legs: ["Philadelphia win", "Over 226.5 points"] } });
+  });
 });

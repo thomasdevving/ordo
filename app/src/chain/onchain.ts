@@ -111,8 +111,12 @@ const tokenAccount = (owner: Address, mint: Address) => associatedTokenAddress(o
 const money = (v: bigint) => `$${(Number(v) / 1e6).toFixed(2)}`;
 const qty = (v: bigint) => (Number(v) / 1e6).toFixed(2);
 
-/** Buy `stake` USDC (pre-fee) of an outcome set, capped at quote + slippage. */
-export async function planBuy(c: Ctx, set: OutcomeSet, stake: bigint, label: string, slippageBps = DEFAULT_SLIPPAGE_BPS): Promise<PlannedTx> {
+/**
+ * Buy `stake` USDC (pre-fee) of an outcome set, capped at quote + slippage.
+ * `integratorToken` is the USDC account of the bettor whose slip this copies:
+ * they get part of the protocol fee, the price stays the same.
+ */
+export async function planBuy(c: Ctx, set: OutcomeSet, stake: bigint, label: string, slippageBps = DEFAULT_SLIPPAGE_BPS, integratorToken?: Address): Promise<PlannedTx> {
   const quote = quoteTrade(c.cluster, {
     set,
     side: "buy",
@@ -121,6 +125,7 @@ export async function planBuy(c: Ctx, set: OutcomeSet, stake: bigint, label: str
     now: c.now,
     vaultFeeBps: c.config.vaultFeeBps,
     integratorShareBps: c.config.integratorShareBps,
+    hasIntegrator: !!integratorToken,
     live: c.live,
   });
   if (!quote.ok) throw new Error(quote.reason ?? "cannot quote this trade");
@@ -136,6 +141,7 @@ export async function planBuy(c: Ctx, set: OutcomeSet, stake: bigint, label: str
     traderToken: await tokenAccount(c.signer.address, c.cluster.mint),
     treasury: c.config.treasury,
     mint: c.cluster.mint,
+    integratorToken,
     live: c.cluster.live,
   });
   return {

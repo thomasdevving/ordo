@@ -2160,6 +2160,418 @@ button {
 
 /* ---- responsive ------------------------------------------------------------------------ */
 
+/* ---- public records, leaderboard, groups, usernames ------------------------------ */
+
+a.wallet-addr {
+  color: var(--text);
+  text-decoration: none;
+  transition: border-color 0.2s var(--ease);
+}
+
+a.wallet-addr:hover {
+  border-color: var(--line-strong);
+}
+
+.lede {
+  margin: 0;
+  max-width: 62ch;
+  color: var(--muted);
+}
+
+.up {
+  color: var(--good);
+}
+
+.down {
+  color: #ff7a95;
+}
+
+.profile,
+.leaders {
+  display: grid;
+  gap: 18px;
+  align-content: start;
+}
+
+.profile-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.profile-head.skeleton-card {
+  min-height: 120px;
+}
+
+.profile-head .badge {
+  border-radius: 18px;
+  flex: none;
+}
+
+.profile-id {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.profile-id .page-title {
+  overflow-wrap: anywhere;
+  text-transform: none;
+}
+
+.profile-addr,
+.profile-groups {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.profile-addr a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--mono);
+}
+
+.profile-groups a {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--violet-soft);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.profile-edit {
+  max-width: 420px;
+  padding: 16px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.copy-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.record-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  margin: 0;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  background: var(--line);
+  border: 1px solid var(--line);
+}
+
+.record-stats > div {
+  display: grid;
+  gap: 4px;
+  padding: 14px 16px;
+  background: var(--surface);
+}
+
+.record-stats dt {
+  color: var(--faint);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.record-stats dd {
+  margin: 0;
+  font: 800 1.7rem/1 var(--display);
+}
+
+.copies {
+  margin: 0;
+}
+
+.pill.won {
+  background: var(--good-soft);
+  color: var(--good);
+}
+
+.bet-game {
+  font-weight: 800;
+  color: var(--muted);
+}
+
+.tx-links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-left: auto;
+  font-size: 0.82rem;
+}
+
+.tx-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--muted);
+}
+
+.tx-links a:hover {
+  color: var(--violet-hi);
+}
+
+.board-wrap {
+  overflow-x: auto;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.board-wrap.skeleton-card {
+  min-height: 260px;
+}
+
+.board {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+
+.board th {
+  padding: 12px 14px;
+  color: var(--faint);
+  font-size: 0.76rem;
+  font-weight: 750;
+  text-align: left;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--line);
+}
+
+.board td {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.board tr:last-child td {
+  border-bottom: 0;
+}
+
+.board tr.me td {
+  background: var(--violet-soft);
+}
+
+.board .num {
+  text-align: right;
+}
+
+.board .strong {
+  font-weight: 800;
+}
+
+.board .rank {
+  width: 1%;
+  color: var(--faint);
+  font-weight: 800;
+}
+
+.board-who {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text);
+  font-weight: 750;
+  text-decoration: none;
+}
+
+.board-who:hover {
+  color: var(--violet-hi);
+}
+
+.board-who .badge {
+  border-radius: 8px;
+}
+
+.groups {
+  margin-top: 18px;
+}
+
+.group-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.group-list a {
+  display: inline-block;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  color: var(--text);
+  font-weight: 750;
+  text-decoration: none;
+}
+
+.group-list a:hover {
+  border-color: var(--line-strong);
+}
+
+.group-new {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+  max-width: 520px;
+}
+
+.group-new .name-input {
+  flex: 1 1 220px;
+}
+
+.group-new .note {
+  flex-basis: 100%;
+}
+
+.group-foot {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+
+.name-form {
+  display: grid;
+  gap: 8px;
+}
+
+.name-input {
+  display: grid;
+  gap: 6px;
+}
+
+.name-input span {
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.name-input input {
+  height: 44px;
+  padding: 0 14px;
+  border-radius: var(--radius-sm);
+  background: var(--ink-0);
+  border: 1px solid var(--line-strong);
+  color: var(--text);
+  font: 650 1rem var(--font);
+}
+
+.name-input input:focus-visible {
+  outline: 2px solid var(--violet);
+  outline-offset: 1px;
+}
+
+.name-input input[aria-invalid="true"] {
+  border-color: var(--warn);
+}
+
+.name-form .fine {
+  margin: 0;
+}
+
+.fine.warn {
+  color: var(--warn);
+}
+
+.name-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.name-dialog {
+  width: min(440px, calc(100vw - 32px));
+  padding: 24px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  color: var(--text);
+  box-shadow: 0 30px 80px rgb(0 0 0 / 0.5);
+}
+
+.name-dialog[open] {
+  animation: dialog-in 0.28s var(--ease);
+}
+
+.name-dialog::backdrop {
+  background: rgb(9 8 28 / 0.66);
+  backdrop-filter: blur(3px);
+}
+
+.name-dialog h2 {
+  margin: 0 32px 8px 0;
+  font: 800 1.7rem/1 var(--display);
+  text-transform: uppercase;
+}
+
+.name-dialog > p {
+  margin: 0 0 16px;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.name-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .name-dialog[open] {
+    animation: none;
+  }
+}
+
+.copied {
+  margin: -4px 0 0;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--violet-soft);
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+
+.copied a {
+  font-weight: 800;
+}
+
+@media (max-width: 640px) {
+  .record-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .profile-head .badge {
+    width: 44px !important;
+    height: 44px !important;
+  }
+
+  .board th:nth-child(4),
+  .board td:nth-child(4) {
+    display: none;
+  }
+}
+
 @media (max-width: 1240px) {
   .shell {
     grid-template-columns: var(--side-w) minmax(0, 1fr);

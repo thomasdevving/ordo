@@ -8,12 +8,14 @@ import {
   IconMenu2,
   IconReceipt,
   IconSearch,
+  IconTrophy,
   IconX,
 } from "@tabler/icons-react";
 import { livePhase, OutcomeSet, tradingEnd, type Quote } from "@predictorial/sdk";
 import { ClockBar, SettlePanel } from "./components/Controls";
 import { Positions } from "./components/Positions";
 import { WalletButton } from "./components/WalletButton";
+import { NamePrompt } from "./components/NamePrompt";
 import { useFaucet } from "./chain/faucet";
 import { useOnboarding, type OnboardingStep } from "./chain/onboarding";
 import { useDevnetAccount, useUsdcBalance } from "./chain/useTx";
@@ -44,12 +46,15 @@ import { MyBets } from "./ui/MyBets";
 import { Mark } from "./ui/Mark";
 import { Landing } from "./ui/Landing";
 import { featuredMarket, featuredPicks } from "./ui/Hero";
+import { Group, Leaders, Profile, type OnCopy } from "./ui/Social";
 
 interface Slip {
   address: string | null;
   picks: Pick[];
   /** A bet being swapped or winnings being rolled through this slip. */
   carry?: Carry | null;
+  /** The bettor whose slip this copies; their wallet earns the referral fee. */
+  ref?: string | null;
 }
 
 const FAUCET_AMOUNT = "1,000";
@@ -85,7 +90,7 @@ export function App() {
       window.location.replace(href({ page: "home" }));
       return;
     }
-    setLiveSlip({ address: m.address, picks: picks.map((p) => (p === null ? null : p ? "yes" : "no")) });
+    setLiveSlip({ address: m.address, picks: picks.map((p) => (p === null ? null : p ? "yes" : "no")), ref: route.ref ?? null });
     if (route.amount) setStake(String(route.amount));
     window.location.replace(href({ page: "market", address: m.address }));
   }, [route, markets]);
@@ -129,8 +134,8 @@ export function App() {
         if (s.address && s.picks.some(Boolean)) setNotice(`New slip for ${title}. Combos are priced inside one game.`);
         const picks: Pick[] = new Array(numLegs).fill(null);
         picks[leg] = side;
-        // Winnings can roll into any game; an edit belongs to its own game.
-        return { address, picks, carry: s.carry?.kind === "roll" ? s.carry : null };
+        // Winnings can roll into any game; an edit belongs to its own game. A copied slip's referral stays with its game.
+        return { address, picks, carry: s.carry?.kind === "roll" ? s.carry : null, ref: null };
       }
       const picks = [...s.picks];
       picks[leg] = picks[leg] === side ? null : side;
@@ -138,6 +143,11 @@ export function App() {
     });
   };
   const pickMarket = (m: Market, leg: number, side: "yes" | "no" = "yes") => pick(m.address, m.legs.length, leg, side, displayName(m));
+  const copyBet: OnCopy = (m, picks, ref) => {
+    setLiveSlip({ address: m.address, picks, ref });
+    setNotice("Bet copied into your slip. Set your stake and place it.");
+    window.location.hash = href({ page: "market", address: m.address });
+  };
 
   const practiceBuy = (set: OutcomeSet, q: Quote, label: string): string | null => {
     const r = applyQuote(practice, YOU, set, "buy", q);
@@ -166,15 +176,18 @@ export function App() {
 
   if (route.page === "landing") {
     return (
-      <Landing
-        markets={markets}
-        error={error}
-        now={now}
-        onBetCombo={(m, picks) => {
-          setLiveSlip({ address: m.address, picks });
-          window.location.hash = href({ page: "market", address: m.address });
-        }}
-      />
+      <>
+        <Landing
+          markets={markets}
+          error={error}
+          now={now}
+          onBetCombo={(m, picks) => {
+            setLiveSlip({ address: m.address, picks });
+            window.location.hash = href({ page: "market", address: m.address });
+          }}
+        />
+        <NamePrompt />
+      </>
     );
   }
 
@@ -226,6 +239,9 @@ export function App() {
               }}
             />
           )}
+          {route.page === "profile" && <Profile key={route.address} address={route.address} markets={markets} now={now} onCopy={copyBet} />}
+          {route.page === "leaders" && <Leaders />}
+          {route.page === "group" && <Group key={route.id} id={route.id} />}
           {route.page === "practice" && (
             <GamePage
               view={practiceView(practice)}
@@ -283,6 +299,7 @@ export function App() {
         onClear={() => setSlip({ address: null, picks: [] })}
         carry={inPractice ? null : (liveSlip.carry ?? null)}
         onDropCarry={() => setLiveSlip((s) => ({ ...s, carry: null }))}
+        copiedFrom={inPractice ? null : (liveSlip.ref ?? null)}
         stake={stake}
         onStake={setStake}
         onPracticeBuy={practiceBuy}
@@ -295,6 +312,7 @@ export function App() {
           {notice}
         </div>
       )}
+      <NamePrompt />
     </div>
   );
 }
@@ -413,6 +431,9 @@ function Sidebar({ route, counts, open, onClose }: { route: Route; counts: { by:
         <p className="side-label">You</p>
         <NavLink to={{ page: "bets" }} active={route.page === "bets"} icon={<IconReceipt size={20} stroke={1.75} />}>
           My bets
+        </NavLink>
+        <NavLink to={{ page: "leaders" }} active={route.page === "leaders" || route.page === "group"} icon={<IconTrophy size={20} stroke={1.75} />}>
+          Leaderboard
         </NavLink>
         <NavLink to={{ page: "practice" }} active={route.page === "practice"} icon={<IconDeviceGamepad2 size={20} stroke={1.75} />}>
           Practice

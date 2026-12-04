@@ -208,6 +208,25 @@ describe("editing and rolling bets", () => {
   });
 });
 
+describe("copied bets", () => {
+  it("credits the copied bettor's USDC account without changing the price", async () => {
+    const { c } = await ctx();
+    const set = OutcomeSet.fromStates([0]);
+    const referral = address("Sysvar1nstructions1111111111111111111111111");
+    const plain = await planBuy(c, set, 5_000_000n, "combo");
+    const copied = await planBuy(c, set, 5_000_000n, "combo", undefined, referral);
+    expect(copied.quote!.total).toBe(plain.quote!.total);
+    expect(copied.quote!.shares).toBe(plain.quote!.shares);
+    // The fee split moves part of the protocol's cut to the referrer.
+    expect(copied.quote!.fee.integrator).toBeGreaterThan(0n);
+    expect(plain.quote!.fee.integrator).toBe(0n);
+    const accounts = copied.instructions[1].accounts!;
+    expect(accounts[7].address).toBe(referral);
+    expect(accounts[7].role).toBe(AccountRole.WRITABLE);
+    expect(plain.instructions[1].accounts![7].address).toBe(PROGRAM_ID);
+  });
+});
+
 describe("message, simulation and sending", () => {
   it("builds a v0 message the wallet pays for", async () => {
     const { c } = await ctx();

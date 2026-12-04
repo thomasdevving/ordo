@@ -113,6 +113,7 @@ export function serve(port: number, rpc: Rpc, store: Store, social: Social = new
     (rebuilding ??= listMarkets()
       .then((body) => {
         marketCache = { at: Date.now(), body };
+        social.rememberGames(body as Parameters<Social["rememberGames"]>[0]);
         return body;
       })
       .finally(() => (rebuilding = null)));
@@ -163,7 +164,12 @@ export function serve(port: number, rpc: Rpc, store: Store, social: Social = new
       async (m, now) => {
         const mark = await (await markOf(now))(new Set([m[1]]));
         const rec = bettorRecord(store, m[1], mark);
-        return { ...rec, name: social.nameOf(m[1]), groups: social.groupsOf(m[1]).map((g) => ({ id: g.id, name: g.name })) };
+        return {
+          ...rec,
+          name: social.nameOf(m[1]),
+          groups: social.groupsOf(m[1]).map((g) => ({ id: g.id, name: g.name })),
+          games: social.gamesFor(new Set(rec.bets.map((b) => b.cluster))),
+        };
       },
     ],
     [/^\/names\/(\w+)$/, async (m) => ({ address: m[1], name: social.nameOf(m[1]) })],

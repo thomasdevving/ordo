@@ -14,6 +14,8 @@ export interface TradeRow {
   cost: string;
   fee: string;
   integrator: string | null;
+  /** What the integrator earned on this trade (missing in older snapshots). */
+  feeIntegrator?: string;
   priceBefore: number;
   b: string;
 }
@@ -151,6 +153,7 @@ export class Store {
       cost: e.cost.toString(),
       fee: e.fee.toString(),
       integrator: e.integrator,
+      feeIntegrator: e.feeIntegrator.toString(),
       priceBefore: e.priceBefore,
       b: e.b.toString(),
     });

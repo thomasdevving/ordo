@@ -97,7 +97,21 @@ export function bettorRecord(store: Store, owner: string, mark: (p: PositionBook
     });
   }
   bets.sort((a, b) => b.lastAt - a.lastAt);
-  return { owner, bets, totals: totalsOf(bets) };
+  return { owner, bets, totals: totalsOf(bets), copies: copiesOf(store, owner) };
+}
+
+/** Bets other wallets placed from this bettor's shared slips, and the fees that earned them. */
+export function copiesOf(store: Store, owner: string): { trades: number; copiers: number; earned: bigint } {
+  let trades = 0;
+  let earned = 0n;
+  const copiers = new Set<string>();
+  for (const t of store.trades) {
+    if (t.integrator !== owner || t.owner === owner) continue;
+    trades++;
+    copiers.add(t.owner);
+    earned += BigInt(t.feeIntegrator ?? "0");
+  }
+  return { trades, copiers: copiers.size, earned };
 }
 
 export function totalsOf(bets: BetRecord[]): RecordTotals {
@@ -147,9 +161,17 @@ export interface Group {
   createdAt: number;
 }
 
+/** A game's name and leg labels, kept after its pool leaves the market list. */
+export interface GameInfo {
+  name: string;
+  category: string;
+  legs: string[];
+}
+
 interface Saved {
   names: Record<string, { name: string; at: number }>;
   groups: Record<string, Group>;
+  games?: Record<string, GameInfo>;
 }
 
 /** The exact text a wallet signs for each action. The app builds the same. */
@@ -172,6 +194,7 @@ export class SocialError extends Error {
 export class Social {
   private names = new Map<string, { name: string; at: number }>();
   private groups = new Map<string, Group>();
+  private games = new Map<string, GameInfo>();
 
   constructor(
     private readonly file?: string,
@@ -181,7 +204,32 @@ export class Social {
       const saved = JSON.parse(readFileSync(file, "utf8")) as Saved;
       for (const [a, n] of Object.entries(saved.names ?? {})) this.names.set(a, n);
       for (const [id, g] of Object.entries(saved.groups ?? {})) this.groups.set(id, g);
+      for (const [c, g] of Object.entries(saved.games ?? {})) this.games.set(c, g);
     }
+  }
+
+  /** Remember each pool's name and labels from a market list; saves only when something changed. */
+  rememberGames(list: { address: string; name: string; category: string; legs: { label: string }[] }[]) {
+    let changed = false;
+    for (const m of list) {
+      const info: GameInfo = { name: m.name, category: m.category, legs: m.legs.map((l) => l.label) };
+      const had = this.games.get(m.address);
+      // Raw tickers mean Kalshi didn't answer this time; keep the good name we have.
+      if (had && /\bKX[A-Z0-9]+-/.test(info.name) && !/\bKX[A-Z0-9]+-/.test(had.name)) continue;
+      if (had && had.name === info.name && had.legs.join("\u0000") === info.legs.join("\u0000")) continue;
+      this.games.set(m.address, info);
+      changed = true;
+    }
+    if (changed) this.save();
+  }
+
+  gamesFor(clusters: Iterable<string>): Record<string, GameInfo> {
+    const out: Record<string, GameInfo> = {};
+    for (const c of clusters) {
+      const g = this.games.get(c);
+      if (g) out[c] = g;
+    }
+    return out;
   }
 
   nameOf(address: string): string | null {
@@ -267,7 +315,7 @@ export class Social {
 
   private save() {
     if (!this.file) return;
-    const saved: Saved = { names: Object.fromEntries(this.names), groups: Object.fromEntries(this.groups) };
+    const saved: Saved = { names: Object.fromEntries(this.names), groups: Object.fromEntries(this.groups), games: Object.fromEntries(this.games) };
     mkdirSync(dirname(this.file), { recursive: true });
     const tmp = `${this.file}.tmp`;
     writeFileSync(tmp, JSON.stringify(saved));

@@ -31,6 +31,11 @@ export function MyBets({ markets, now, onCarry }: { markets: Market[] | null; no
   return (
     <div className="bets">
       <h1 className="page-title">My bets</h1>
+      {account && (
+        <p className="lede">
+          Your bets also make up your <a href={`#/u/${account.address}`}>public record</a>: anyone can check it, and copy your open bets.
+        </p>
+      )}
       {wrongChain && <Empty title="Wrong network">Switch your wallet to Solana devnet to see your bets.</Empty>}
       {!account && !wrongChain && (
         <div className="empty">

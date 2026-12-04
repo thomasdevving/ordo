@@ -3,6 +3,7 @@ import { useSelectedWalletAccount } from "@solana/react";
 import { useConnect, useDisconnect, type UiWallet } from "@wallet-standard/react";
 import { IconLogout, IconWallet } from "@tabler/icons-react";
 import { shortAddr } from "../format";
+import { useName } from "../data/social";
 
 function ConnectOption({ wallet, onDone }: { wallet: UiWallet; onDone: () => void }) {
   const [, setSelected] = useSelectedWalletAccount();
@@ -75,14 +76,15 @@ export function WalletButton({ label = "Connect wallet", block = false }: { labe
   }, [open]);
 
   const owner = selected ? wallets.find((w) => w.accounts.some((a) => a.address === selected.address)) : undefined;
+  const name = useName(selected?.address);
 
   if (selected) {
     return (
       <div className="wallet-connected">
-        <span className="wallet-addr" title={selected.address}>
+        <a className="wallet-addr" href={`#/u/${selected.address}`} title={`${selected.address} · your public record`}>
           <IconWallet size={16} aria-hidden />
-          {shortAddr(selected.address)}
-        </span>
+          {name ?? shortAddr(selected.address)}
+        </a>
         {owner && <Disconnect wallet={owner} />}
       </div>
     );
