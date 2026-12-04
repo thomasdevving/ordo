@@ -49,15 +49,46 @@ interface RawMarket extends Omit<Market, "cash" | "volume" | "trades"> {
 
 export const CATEGORIES = ["NBA", "NFL", "NHL", "Premier League", "Champions League", "Crypto"] as const;
 
+const parse = (rows: RawMarket[]): Market[] =>
+  rows.filter((r) => !isTestPool(r.name)).map((r) => ({ ...r, cash: BigInt(r.cash), volume: BigInt(r.volume), trades: Number(r.trades) }));
+
 export async function fetchMarkets(signal?: AbortSignal): Promise<Market[]> {
   const res = await fetch(`${INDEXER_URL}/markets`, { signal });
   if (!res.ok) throw new Error(`Markets are unavailable right now (HTTP ${res.status}).`);
-  const rows = ((await res.json()) as RawMarket[]).filter((r) => !isTestPool(r.name));
-  return rows.map((r) => ({ ...r, cash: BigInt(r.cash), volume: BigInt(r.volume), trades: Number(r.trades) }));
+  const rows = (await res.json()) as RawMarket[];
+  saveMarkets(rows);
+  return parse(rows);
+}
+
+// The last list this browser saw, shown at once on the next visit while a
+// fresh one loads. Only a convenience: any storage failure just skips it.
+const CACHE_KEY = "ordo.markets.v1";
+/** Older than this, the saved list is ignored. */
+export const MARKETS_CACHE_MAX_AGE_S = 24 * 3600;
+
+function saveMarkets(rows: RawMarket[]) {
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ at: Math.floor(Date.now() / 1000), rows }));
+  } catch {
+    /* storage full or blocked */
+  }
+}
+
+/** The saved list, when there is one younger than a day. */
+export function cachedMarkets(now = Math.floor(Date.now() / 1000)): Market[] | null {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY);
+    if (!raw) return null;
+    const saved = JSON.parse(raw) as { at: number; rows: RawMarket[] };
+    if (!Array.isArray(saved.rows) || now - saved.at > MARKETS_CACHE_MAX_AGE_S) return null;
+    return parse(saved.rows);
+  } catch {
+    return null;
+  }
 }
 
 /** Throwaway pools the devnet test scripts open; they stay reachable by address but off the board. */
-export const isTestPool = (name: string) => /^(RECEIPT|LIVETEST|E2E|LIFECYCLE)-\d+$/.test(name);
+export const isTestPool = (name: string) => /^(RECEIPT|[A-Z]*TEST|E2E|LIFECYCLE)-\d+$/.test(name);
 
 export interface MarketsState {
   markets: Market[] | null;
@@ -65,9 +96,9 @@ export interface MarketsState {
   reload: () => void;
 }
 
-/** Markets, refreshed every 30 s while the page is open. */
+/** Markets, shown from the last visit at once, then refreshed every 30 s while the page is open. */
 export function useMarkets(): MarketsState {
-  const [markets, setMarkets] = useState<Market[] | null>(null);
+  const [markets, setMarkets] = useState<Market[] | null>(() => cachedMarkets());
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   useEffect(() => {

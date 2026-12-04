@@ -18,6 +18,9 @@ import {
 import { liveView, marketsSource } from "./markets";
 import type { PositionBook, Store } from "./store";
 
+/** How old the served market list may get before a rebuild starts. */
+const MARKETS_FRESH_MS = 10_000;
+
 const json = (v: unknown) => JSON.stringify(v, (_, x) => (typeof x === "bigint" ? x.toString() : x instanceof Set ? [...x] : x instanceof Map ? Object.fromEntries(x) : x));
 
 export function clusterView(address: string, c: Cluster, now: number, live: LiveMarket | null = null) {
@@ -71,18 +74,30 @@ export function serve(port: number, rpc: Rpc, store: Store) {
     return row;
   }
 
+  // The market list is served from the last one built and rebuilt in the
+  // background, so no visitor waits on the RPC or Kalshi.
   const listMarkets = marketsSource(rpc);
   let marketCache: { at: number; body: unknown[] } | null = null;
+  let rebuilding: Promise<unknown[]> | null = null;
+  const rebuild = () =>
+    (rebuilding ??= listMarkets()
+      .then((body) => {
+        marketCache = { at: Date.now(), body };
+        return body;
+      })
+      .finally(() => (rebuilding = null)));
+  const markets = async () => {
+    if (!marketCache) return rebuild();
+    if (Date.now() - marketCache.at > MARKETS_FRESH_MS) void rebuild().catch(() => {});
+    return marketCache.body;
+  };
+  void rebuild().catch(() => {});
+  const warm = setInterval(() => void rebuild().catch(() => {}), MARKETS_FRESH_MS);
+  warm.unref?.();
 
   const routes: [RegExp, (m: RegExpMatchArray, now: number) => Promise<unknown>][] = [
     [/^\/health$/, async () => ({ ok: true, last: store.lastSignature })],
-    [
-      /^\/markets$/,
-      async () => {
-        if (!marketCache || Date.now() - marketCache.at > 10_000) marketCache = { at: Date.now(), body: await listMarkets() };
-        return marketCache.body;
-      },
-    ],
+    [/^\/markets$/, markets],
     [
       /^\/clusters$/,
       async (_m, now) => {

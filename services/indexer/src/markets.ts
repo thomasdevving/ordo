@@ -34,30 +34,52 @@ export function poolName(tickers: string[], titles: Map<string, string>): string
   return distinct.join(" + ");
 }
 
+/**
+ * A lookup that serves an expired entry while a fresh copy loads in the
+ * background, shares one fetch between concurrent callers, and keeps the last
+ * good value when a refresh fails. Names and labels barely change, so a list
+ * never waits on Kalshi for something it has seen before.
+ */
+export function staleWhileRevalidate<T>(fetchOne: (key: string) => Promise<T | null>, ttlMs: number, clock: () => number = Date.now) {
+  const store = new Map<string, { at: number; v: T | null }>();
+  const loading = new Map<string, Promise<T | null>>();
+  const load = (key: string) => {
+    let p = loading.get(key);
+    if (!p) {
+      p = fetchOne(key)
+        .catch(() => null)
+        .then((v) => {
+          const keep = v ?? store.get(key)?.v ?? null;
+          store.set(key, { at: clock(), v: keep });
+          return keep;
+        })
+        .finally(() => loading.delete(key));
+      loading.set(key, p);
+    }
+    return p;
+  };
+  return async (key: string): Promise<T | null> => {
+    const hit = store.get(key);
+    if (!hit) return load(key);
+    if (clock() - hit.at >= ttlMs) void load(key);
+    return hit.v;
+  };
+}
+
 export function marketsSource(rpc: Rpc, fetcher: typeof fetch = fetch, ttlMs = 30 * 60_000) {
   const base = process.env.KALSHI_API ?? KALSHI_API;
-  const markets = new Map<string, { at: number; m: KalshiMarket | null }>();
-  const events = new Map<string, { at: number; e: KalshiEvent | null }>();
   const get = async (path: string) => {
     const res = await fetcher(`${base}${path}`);
     return res.ok ? res.json() : null;
   };
-  const market = async (t: string) => {
-    const hit = markets.get(t);
-    if (hit && Date.now() - hit.at < ttlMs) return hit.m;
-    const json = await get(`/markets/${encodeURIComponent(t)}`).catch(() => null);
-    const m = json ? parseKalshiMarket(json) : null;
-    markets.set(t, { at: Date.now(), m });
-    return m;
-  };
-  const event = async (t: string) => {
-    const hit = events.get(t);
-    if (hit && Date.now() - hit.at < ttlMs) return hit.e;
-    const json = await get(`/events/${encodeURIComponent(t)}`).catch(() => null);
-    const e = json ? parseKalshiEvent(json) : null;
-    events.set(t, { at: Date.now(), e });
-    return e;
-  };
+  const market = staleWhileRevalidate<KalshiMarket>(async (t) => {
+    const json = await get(`/markets/${encodeURIComponent(t)}`);
+    return json ? parseKalshiMarket(json) : null;
+  }, ttlMs);
+  const event = staleWhileRevalidate<KalshiEvent>(async (t) => {
+    const json = await get(`/events/${encodeURIComponent(t)}`);
+    return json ? parseKalshiEvent(json) : null;
+  }, ttlMs);
 
   return async function list(): Promise<unknown[]> {
     const [clusters, legs, lives] = await Promise.all([fetchAllClusters(rpc), fetchAllLegs(rpc), fetchAllLiveMarkets(rpc)]);
@@ -68,16 +90,11 @@ export function marketsSource(rpc: Rpc, fetcher: typeof fetch = fetch, ttlMs = 3
     for (const { address, cluster: c } of clusters) {
       const tickers = c.legs.slice(0, c.numLegs).map((l) => tickerOf.get(l as string) ?? "");
       const titles = new Map<string, string>();
-      for (const t of new Set(tickers.filter(Boolean).map(eventOf))) {
-        const e = await event(t);
-        if (e) titles.set(t, e.title);
-      }
+      const eventTickers = [...new Set(tickers.filter(Boolean).map(eventOf))];
+      const [evs, ms] = await Promise.all([Promise.all(eventTickers.map(event)), Promise.all(tickers.map((t) => (t ? market(t) : null)))]);
+      evs.forEach((e, i) => e && titles.set(eventTickers[i], e.title));
       const prices = legPrices(statePrices(c.base, c.lean, c.valid), c.numLegs);
-      const labelled = [];
-      for (const [i, t] of tickers.entries()) {
-        const m = t ? await market(t) : null;
-        labelled.push({ ticker: t, label: m ? legLabel(m) : t || `Leg ${i + 1}`, price: prices[i] });
-      }
+      const labelled = tickers.map((t, i) => ({ ticker: t, label: ms[i] ? legLabel(ms[i]!) : t || `Leg ${i + 1}`, price: prices[i] }));
       out.push({
         address: address as Address,
         name: poolName(tickers.filter(Boolean), titles),
