@@ -62,8 +62,10 @@ Python model agree to the unit:
 Kalshi prices ──► prior-builder ──► create_cluster / update_base ◄── keeper (close, resolve, void, base drift)
                                                 │
 mainnet DFlow ledgers ──► relayer ──► devnet mirror (beta) ──► resolve_cluster
+                            │  copies bytes; results go propose_result ─(30 min, challengeable)─► finalize_result
+Pyth PriceUpdateV2 ──► settle_from_pyth (crypto legs, anyone) ──┘
                                                 │
-program logs ──► indexer ──► HTTP API ──► app, dashboard, leaderboard
+emit_cpi events ──► indexer (log subscription + poll) ──► HTTP API ──► app, dashboard, leaderboard
                                                 │
 shared link ──► blinks server ──► unsigned trade ──► wallet
 ```

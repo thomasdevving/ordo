@@ -18,5 +18,3 @@ keys/
 .vercel
 .env*
 
-# Impeccable review captures (local only)
-app/.impeccable/review/

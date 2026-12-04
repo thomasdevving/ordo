@@ -1,5 +1,8 @@
 # Predictorial
 
+[![CI](https://github.com/thomasdevving/predictorial-amm/actions/workflows/ci.yml/badge.svg)](https://github.com/thomasdevving/predictorial-amm/actions/workflows/ci.yml)
+· [Devnet receipts](docs/devnet-receipts.md): one explorer link per instruction
+
 An onchain AMM on Solana that prices every combination of up to eight related
 Kalshi yes/no markets from one probability table, backed by one USDC vault per
 cluster and settled straight from DFlow's market ledgers.
@@ -149,8 +152,9 @@ devnet. Each service's flags are documented at the top of its `src/main.ts`.
   opens a second pool for the same game.
 - **Game results.** DFlow has no open single-game ledgers on mainnet right now,
   so each game leg gets a DFlow-shaped ledger on the devnet mirror, written by
-  the relayer key; the lister fills in Kalshi's result when the game is decided
-  and the keeper settles the pool from it. The site labels these as settled from
+  the relayer key; the lister proposes Kalshi's result when the game is decided,
+  finalizes it after the challenge window, and the keeper settles the pool from
+  it. The site labels these as settled from
   Kalshi results. On mainnet, game pools need DFlow game ledgers again.
 - **Futures.** `lister futures` finds open DFlow ledgers on mainnet (straight
   from the chain plus each YES mint's metadata) and builds the NFL title race:
@@ -161,6 +165,20 @@ devnet. Each service's flags are documented at the top of its `src/main.ts`.
 - **Liquidity.** Pools are funded from the services key's beta USDC and the
   lister withdraws it again once a pool settles or voids.
 
+### Who can settle a market
+
+The relayer copies ledger bytes, but `write_mirror` refuses to touch the result
+or the settled flag, and refuses any write once a mirror has settled.
+
+| Leg | How the result lands | Who can stop a wrong one |
+|---|---|---|
+| Games and futures | `propose_result` (relayer) opens a 30-minute window; `finalize_result` (anyone) writes it afterwards | The program's upgrade authority, with `challenge_result` inside the window |
+| Crypto (SOL, BTC) | `settle_from_pyth` (anyone) with a Pyth `PriceUpdateV2` account | Nobody needs to: the program checks the receiver owner, full Wormhole verification, the feed id, a publish time within 15 minutes after settle time and a confidence under 1%, then compares against the strike read from Kalshi (`scripts/src/register-oracles.ts`) |
+
+A crypto leg with an oracle spec can't take a proposal at all. Combo-amm events
+go out through `emit_cpi`, so a long log can't truncate them; the indexer reads
+them from the inner instructions.
+
 The services key holds the admin role (`set_admin`, so leg registration runs
 on Railway) and is the relayer and keeper; the deployer keeps the upgrade and
 mint authority.
@@ -170,9 +188,14 @@ position back and cashes it out through the app's own transaction code
 (`app/src/chain/onchain.ts`); see the header of `scripts/src/devnet-e2e.ts`.
 
 Railway runs every service from one image: `deploy/railway/start.sh` picks the
-service from `SERVICE` and reads `RPC_URL`/`WS_URL`. The relayer and keeper
-also need `KEYPAIR_JSON` (their signing key as a JSON byte array), set in the
-Railway dashboard and never committed. Vercel builds only the app
+service from `SERVICE` and reads `RPC_URL`/`WS_URL`. The relayer, keeper and
+lister also need `KEYPAIR_JSON` (their signing key as a JSON byte array), set in
+the Railway dashboard and never committed. The indexer keeps its snapshot in
+`DATA_DIR` when a volume is mounted there.
+
+CI (`.github/workflows/ci.yml`) builds both programs with `cargo build-sbf`,
+runs the Rust and LiteSVM tests, typechecks and tests every TypeScript package,
+builds the app and runs the Python reference tests. Vercel builds only the app
 (`vercel.json`); `.vercelignore` and `.railwayignore` keep the Rust build out
 of the uploads.
 
