@@ -210,8 +210,8 @@
   translate: calc(-50% + var(--x)) calc(-50% + var(--y));
   rotate: var(--r);
   scale: var(--s);
-  transform: translate3d(calc(var(--px) * var(--d) * -1px), calc(var(--py) * var(--d) * -1px), var(--z)) rotateY(calc(var(--ry) + var(--px) * 7deg))
-    rotateX(calc(var(--rx) - var(--py) * 6deg));
+  transform: translate3d(calc(var(--px) * var(--d) * -0.4px), calc(var(--py) * var(--d) * -0.4px), var(--z)) rotateY(calc(var(--ry) + var(--px) * 2deg))
+    rotateX(calc(var(--rx) - var(--py) * 2deg));
   filter: drop-shadow(0 30px 30px rgb(5 3 30 / 0.6)) drop-shadow(0 2px 3px rgb(5 3 30 / 0.35));
   transition:
     rotate 0.5s var(--ease),
@@ -220,14 +220,14 @@
   animation: deal 1.1s calc(0.35s + var(--i) * 0.12s) var(--ease) backwards;
 }
 
-/* Picked up: it turns to face you and comes forward. */
+/* Hovered: a small lift and a slight turn toward you; it keeps its angle. */
 .slip-wrap:hover,
 .slip-wrap:focus-within {
   z-index: 3;
-  rotate: calc(var(--r) * 0.15);
-  scale: calc(var(--s) * 1.04);
-  transform: translate3d(0, -6px, 60px) rotateY(0deg) rotateX(0deg);
-  transition-duration: 0.5s;
+  scale: calc(var(--s) * 1.015);
+  transform: translate3d(calc(var(--px) * var(--d) * -0.4px), calc(var(--py) * var(--d) * -0.4px - 4px), var(--z)) rotateY(calc(var(--ry) * 0.88))
+    rotateX(calc(var(--rx) * 0.88));
+  transition-duration: 0.4s;
 }
 
 /* Every slip faces the hook: the edge nearest the headline turns away from you (left of
@@ -484,7 +484,7 @@
   }
   .slip-wrap:hover,
   .slip-wrap:focus-within {
-    transform: rotateY(0deg) rotateX(0deg);
+    transform: rotateY(calc(var(--ry) * 0.88)) rotateX(calc(var(--rx) * 0.88));
   }
   .s0 { --x: 0px; --y: 0px; --r: -2deg; --ry: 0deg; --rx: 10deg; z-index: 2; }
   .s1 { --x: -128px; --y: 30px; --r: -9deg; --ry: 32deg; --rx: 6deg; }
