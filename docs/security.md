@@ -90,11 +90,14 @@ nothing has real value, but each would have to be dealt with first.
   authority can strike a wrong proposal, and that is the same operator. On
   mainnet these legs would read DFlow's ledgers directly (the NFL title race
   already does).
-- **Crypto results need someone to post the Pyth update.** The program checks
-  the update, but someone has to post the first one after the settle time
-  within 15 minutes. If nobody does, that leg never settles and the pool voids
-  at its deadline, refunding everyone. The relayer does not post Hermes
-  updates yet; the crypto pool settles on 1 January 2027.
+- **Crypto results need a Hermes API key.** The relayer settles a crypto leg
+  by posting the first Pyth update after its settle time, fetched from
+  Hermes, and the program checks it. Since Pyth's August 2026 upgrade, Hermes
+  needs an API key, and the relayer has none yet. The update only has to be
+  *published* within 15 minutes of settle time; it can be posted later. If
+  nobody posts one before the pool's deadline, the leg stays pending and the
+  pool voids, refunding everyone. Anyone with a key can post it; no trust is
+  needed in who does.
 - **`config.ledger_program` is trusted completely.** combo-amm reads leg results
   from whichever program the config names. Today that is ledger-mirror;
   replacing it is an upgrade-authority action.
@@ -121,4 +124,6 @@ nothing has real value, but each would have to be dealt with first.
 - ledger-mirror: 15 tests, including layout write-once, pre-funded addresses,
   relayer replacement, one-way settlement, strike checks and first-update-only.
 - TypeScript: SDK 53, app 41, indexer 19, keeper 29, lister 18, blinks 10,
-  common 6, relayer 2.
+  common 6, relayer 8.
+- `scripts/src/devnet-pyth.ts`: posts a real Pyth update through the
+  relayer's instructions on devnet and checks settle_from_pyth's refusals.

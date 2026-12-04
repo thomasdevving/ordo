@@ -15,7 +15,7 @@ if [ -n "${KEYPAIR_JSON:-}" ]; then
 fi
 
 case "$SERVICE" in
-  relayer) exec pnpm --filter @predictorial/relayer start --keypair "$KEY" --sources "$ROOT/deploy/devnet/sources.json" --oracles "$ROOT/deploy/devnet/oracles.json" --interval "${INTERVAL:-20}" ;;
+  relayer) exec pnpm --filter @predictorial/relayer start --keypair "$KEY" --sources "$ROOT/deploy/devnet/sources.json" --interval "${INTERVAL:-20}" ;;
   keeper) exec pnpm --filter @predictorial/keeper start --keypair "$KEY" --specs "$ROOT/deploy/devnet/specs.json" --interval "${INTERVAL:-30}" --live --hedge ;;
   lister) exec pnpm --filter @predictorial/lister start run --keypair "$KEY" --interval "${INTERVAL:-900}" ;;
   indexer) exec pnpm --filter @predictorial/indexer start --port "${PORT:-8787}" --interval "${INTERVAL:-15}" ;;

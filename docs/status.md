@@ -24,9 +24,9 @@ launch. Last checked 4 December 2026.
   - The NFL title race settles from real mainnet DFlow ledgers, copied by the
     relayer.
   - Crypto legs settle from the first Pyth price update after the settle
-    time, checked on-chain, so nobody can choose the price. Someone still has
-    to post that update within 15 minutes; the relayer doesn't do this yet, so
-    without it the crypto pool voids and refunds (it settles 1 January 2027).
+    time, checked on-chain, so nobody can choose the price. The relayer
+    fetches that update from Hermes and posts it; Hermes needs a Pyth API key,
+    which isn't set yet. The crypto pool settles 1 January 2027.
 - **Liquidity:** every pool is funded by the operator's services key. The
   program lets anyone deposit while a pool is funding, but in practice the
   operator is the only LP.

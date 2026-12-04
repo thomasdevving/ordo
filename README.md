@@ -265,7 +265,7 @@ relayer.
 | Games and futures | `propose_result` (relayer) opens a 30-minute window; `finalize_result` (anyone) writes it afterwards | The program's upgrade authority, with `challenge_result` inside the window |
 | Crypto (SOL, BTC) | `settle_from_pyth` (anyone) with a Pyth `PriceUpdateV2` account | Nobody needs to: the program checks the receiver owner, full Wormhole verification, the feed id, that it is the first update after settle time (its previous publish time is before it, its own within 15 minutes after) and a confidence under 1%, then compares against the strike read from Kalshi (`scripts/src/register-oracles.ts`) |
 
-A leg settles one way only: a crypto leg with an oracle spec can't take a proposal, and a leg with a pending proposal can't get an oracle. If nobody posts the Pyth update in time, the leg stays pending and its pool voids at the deadline, refunding everyone; the relayer doesn't post Hermes updates yet. Combo-amm events
+A leg settles one way only: a crypto leg with an oracle spec can't take a proposal, and a leg with a pending proposal can't get an oracle. For crypto legs the relayer fetches the first update after settle time from Hermes, has Wormhole verify it and settles the leg (`services/relayer/src/pyth.ts`); Hermes needs a Pyth API key (`PYTH_API_KEY`). If nobody posts the update before the pool's deadline, the leg stays pending and the pool voids, refunding everyone. Combo-amm events
 go out through `emit_cpi`, so a long log can't truncate them; the indexer reads
 them from the inner instructions.
 

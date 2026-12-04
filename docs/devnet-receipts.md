@@ -137,8 +137,32 @@ The SOL and BTC legs have an oracle spec, so the relayer can't propose a result 
 | `register_oracle` | SOL/USD feed, YES if above $99.99 at 2027-01-01 05:00 UTC | [`4LgW7FFm…`](https://explorer.solana.com/tx/4LgW7FFm7pyFRpdYaGiHmyc8widuHZJqY3xi3EXpv3vC3hcC86TmMztU5gwdMLEFtUos7zrcL8AbCxPYtBNJDtkE?cluster=devnet) |
 | `register_oracle` | BTC/USD feed, YES if between $60,000 and $64,999.99 at the same time | [`3k7cd3ur…`](https://explorer.solana.com/tx/3k7cd3urMcaKKRGE3kv9gFLmXDw7XmeVrFMyHGPLsuNWRgD1AXGtTc987PQ565f2j3zxjJrcMc6MXXAw4f8pxkgz?cluster=devnet) |
 
-`settle_from_pyth` can only run once the settle time has passed, so it has no devnet receipt
-yet. The relayer sends it in the 15 minutes after settle time. LiteSVM covers it in
+`settle_from_pyth` only takes the first Pyth update at or after the settle time, so the real
+legs can't settle before 1 January 2027. When they are due, the relayer fetches that update
+from Hermes, has Wormhole verify it, posts it and settles the leg in one transaction
+(`services/relayer/src/pyth.ts`). Hermes needs a Pyth API key, so the full settlement hasn't
+run on devnet yet. `scripts/src/devnet-pyth.ts` runs everything up to it without a key: it
+rebuilds the latest update Pyth's own pusher posted to devnet from its transactions and posts
+it through the relayer's instructions.
+
+| Instruction | What happened | Transaction |
+|---|---|---|
+| `init_encoded_vaa / write_encoded_vaa` | Create the VAA account and write the first 721 bytes | [`P9byf7Fw…`](https://explorer.solana.com/tx/P9byf7FwW4XupUoQdKhoZYr6F24asiZ892NKyzPQPYRbSTZktHXTnyEtkhFgrXqFt4k3D8tPNdpSqM9QCr4XeK6?cluster=devnet) |
+| `verify_encoded_vaa_v1` | Wormhole checks every guardian signature | [`2yUYcVfi…`](https://explorer.solana.com/tx/2yUYcVfigfPKZr1FJstCs7cNMd5maqcKUTCtKSpayvgUvUoTVt3ksJ4LcezzRL997ueSDsYXD7AFh3Jhxs462eiv?cluster=devnet) |
+| `post_update / close_encoded_vaa` | Pyth's receiver writes a fully verified price update | [`4DNAtkNb…`](https://explorer.solana.com/tx/4DNAtkNbrDNw2nkNnY6mHo4enJPiKQiCuRe3ZkEZ2n6yYT18cE1GwDYxdKDhKs3WsMFps1k1BYSQzxKcZmdCfey1?cluster=devnet) |
+| `reclaim_rent` | Close the price update, rent back | [`5wkSSP4S…`](https://explorer.solana.com/tx/5wkSSP4SssGzAt3fcMLfizTDBUrKx3LYi8E4a25Epnj3NVM9kapoTbFwwoYs2Ps9L5adnb5LCHbPobdR3358RpQ4?cluster=devnet) |
+| `register_oracle` | A throwaway leg settling ten minutes later | [`5WxhoXTp…`](https://explorer.solana.com/tx/5WxhoXTpVnpDWuaE7zq5agQnbVWnP21dbJZwruYqDmaLAB9uuQ1VjnfZpuJUDy9BAz1WeALE2xqGbKAmpzJJyVgB?cluster=devnet) |
+
+What the run checked:
+
+- the posted account belongs to Pyth's receiver, is fully verified, and holds the same feed,
+  price and publish time as Pyth's own push;
+- `settle_from_pyth` takes that account's verification and feed, then refuses it with
+  `OutsideWindow`, since it was published before the throwaway leg's settle time;
+- after that failure the encoded VAA account is closed again and the leg is still pending.
+
+With `PYTH_API_KEY` set, the script also settles a throwaway leg 40 seconds after
+registering it, the same way the relayer will. LiteSVM covers the program side in
 `programs/ledger-mirror/tests/mirror.rs`:
 
 - a full-verified update settles the leg;
