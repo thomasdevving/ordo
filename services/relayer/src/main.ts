@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
-import { address, createSolanaRpc, type Address } from "@solana/kit";
-import { fetchRaw, LEDGER, mirror, mirrorLedgerAddress, oracleAddress, parseLedger } from "@predictorial/sdk";
-import { arg, connect, every, flag, loadSigner, log, send, settleMirror } from "@predictorial/service-common";
+import { address, createSolanaRpcFromTransport, type Address } from "@solana/kit";
+import { fetchRaw, fetchRawMany, LEDGER, mirror, mirrorLedgerAddress, oracleAddress, parseLedger } from "@predictorial/sdk";
+import { arg, connect, every, flag, loadSigner, log, politeTransport, send, settleMirror } from "@predictorial/service-common";
 import { planWrites, settledResult } from "./plan";
 
 // Copies mainnet DFlow ledgers onto the devnet mirror program so the beta
@@ -19,7 +19,8 @@ interface OracleEntry {
   priceAccount: string;
 }
 
-const mainnet = createSolanaRpc(process.env.MAINNET_RPC_URL ?? "https://api.mainnet-beta.solana.com");
+// Throttled and retried like the devnet connection; all sources are read in one request per tick.
+const mainnet = createSolanaRpcFromTransport(politeTransport(process.env.MAINNET_RPC_URL ?? "https://api.mainnet-beta.solana.com"));
 const devnet = connect();
 const relayer = await loadSigner(arg("keypair", "~/.config/solana/id.json")!);
 const sources: string[] = JSON.parse(readFileSync(arg("sources", "sources.json")!, "utf8"));
@@ -57,15 +58,17 @@ await every(
   interval,
   "relayer",
   async () => {
-    for (const s of sources) {
+    const all = sources.map((s) => address(s));
+    const snapshots = await fetchRawMany(mainnet, all);
+    for (const [i, source] of all.entries()) {
       // One failing source must not hold up the others.
-      await syncSource(address(s)).catch((e) => log("relayer", "source failed", { source: s, error: String(e instanceof Error ? e.message : e).slice(0, 200) }));
+      await syncSource(source, snapshots[i]).catch((e) => log("relayer", "source failed", { source, error: String(e instanceof Error ? e.message : e).slice(0, 200) }));
     }
   },
   flag("once"),
 );
 
-async function syncSource(source: Address) {
+async function syncSource(source: Address, data: Uint8Array | null) {
   {
     {
       const target = await mirrorLedgerAddress(source);
@@ -73,7 +76,6 @@ async function syncSource(source: Address) {
       if (current && current[LEDGER.settledFlagOffset] !== 0) return; // settled mirrors are frozen
       const spec = await fetchRaw(devnet.rpc, await oracleAddress(source));
 
-      const data = await fetchRaw(mainnet, source);
       if (!data || !parseLedger(data)) {
         log("relayer", "source unreadable, skipped", { source });
       } else {

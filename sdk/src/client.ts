@@ -31,6 +31,16 @@ export async function fetchRaw(rpc: Rpc, address: Address): Promise<Uint8Array |
   return value ? b64(value.data[0]) : null;
 }
 
+/** Several accounts in one request (getMultipleAccounts takes up to 100). */
+export async function fetchRawMany(rpc: Rpc, addresses: Address[]): Promise<(Uint8Array | null)[]> {
+  const out: (Uint8Array | null)[] = [];
+  for (let i = 0; i < addresses.length; i += 100) {
+    const { value } = await rpc.getMultipleAccounts(addresses.slice(i, i + 100), { encoding: "base64", commitment: "confirmed" }).send();
+    for (const a of value) out.push(a ? b64(a.data[0]) : null);
+  }
+  return out;
+}
+
 export async function fetchConfig(rpc: Rpc): Promise<Config | null> {
   const d = await fetchRaw(rpc, await configAddress());
   return d ? decodeConfig(d) : null;
