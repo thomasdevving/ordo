@@ -970,9 +970,13 @@
   transform: translateX(3px);
 }
 
-/* Why one price: the same picks priced two ways. */
+/* Why one price: the problem, then the fix. No competing numbers. */
+.why > h2 {
+  margin-bottom: 26px;
+}
+
 .why-picks {
-  margin: 14px 0 26px;
+  margin: 22px 0 0;
   color: var(--muted);
   font-weight: 600;
 }
@@ -1001,20 +1005,23 @@
   border-left: 1px solid var(--line);
 }
 
-.duel-side span {
+.duel-side h3 {
   color: var(--muted);
   font-weight: 750;
   font-size: 0.9375rem;
 }
 
-.duel-side b {
-  font: 800 clamp(4rem, 8vw, 6rem) / 0.9 var(--display);
-  color: var(--muted);
+.duel-side strong {
+  max-width: 16ch;
+  font: 800 clamp(2rem, 3.6vw, 3rem) / 0.95 var(--display);
+  text-transform: uppercase;
+  text-wrap: balance;
+  color: var(--text);
 }
 
 .duel-side p {
-  max-width: 36ch;
-  margin: 6px 0 0;
+  max-width: 46ch;
+  margin: 10px 0 0;
   color: var(--muted);
 }
 
@@ -1024,20 +1031,16 @@
     var(--surface-2);
 }
 
-.duel-side.ours span,
+.duel-side.ours h3 {
+  color: var(--violet-hi);
+}
+
 .duel-side.ours p {
   color: var(--text);
 }
 
-.duel-side.ours b {
+.duel-side.ours strong {
   color: #fff;
-}
-
-.why-copy {
-  max-width: 68ch;
-  margin: 22px 0 0;
-  color: var(--muted);
-  font-size: 1.02rem;
 }
 
 /* Devnet: the honest band. */
@@ -1241,14 +1244,20 @@
   translate: 0 28px;
 }
 
-/* The duel's two prices roll in one after the other, ours last. */
-.why[data-in] .duel-side b {
-  display: inline-block;
-  animation: roll-in 0.7s 0.4s var(--ease) both;
+/* The fix lands a beat after the problem. */
+.why .duel-side {
+  transition:
+    opacity 0.7s var(--ease),
+    translate 0.9s var(--ease);
 }
 
-.why[data-in] .duel-side.ours b {
-  animation-delay: 0.62s;
+.why .duel-side.ours {
+  transition-delay: 0.25s;
+}
+
+[data-reveal]:not([data-in]).why .duel-side {
+  opacity: 0;
+  translate: 0 28px;
 }
 
 /* FAQ answers slide open where the browser can animate to auto height. */
@@ -1388,7 +1397,6 @@
   .pn-vs,
   .poster .l-ticket,
   .poster-line,
-  .why[data-in] .duel-side b,
   .roll {
     animation: none;
   }

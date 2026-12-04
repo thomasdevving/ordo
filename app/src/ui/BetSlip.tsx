@@ -127,8 +127,9 @@ function SlipBody({ pool, sim, picks, onRemove, stake, onStake, onPracticeBuy, p
           )}
           {count > 1 && naiveOdds !== null && naiveOdds > 0 && Math.abs(joint / naiveOdds - 1) > 0.03 && (
             <p>
-              Multiplying the single odds would give {odds(naiveOdds)}.{" "}
-              {joint > naiveOdds ? "These picks tend to happen together, so the combo is priced shorter." : "These picks pull against each other, so the combo pays more."}
+              {joint > naiveOdds
+                ? "These picks tend to happen together, so they're priced as the one outcome they are, not as unrelated bets."
+                : "These picks pull against each other, so landing all of them is rarer and the combo pays more."}
             </p>
           )}
         </div>

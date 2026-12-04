@@ -2,8 +2,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { IconArrowRight, IconBrandGithub, IconCheck, IconChevronDown, IconChevronRight, IconPlus } from "@tabler/icons-react";
 import { canBet, displayName, kickoffClock, legLabel, odds, shortLabel, teamsOf, type Market } from "../data/markets";
 import { usePool } from "../data/pool";
-import { naivePrice, selectionSet, type Pick } from "../sim/combo";
-import { marginals, priceOf } from "../sim/engine";
+import { selectionSet, type Pick } from "../sim/combo";
+import { priceOf } from "../sim/engine";
 import { CategoryIcon, compactUsd, TeamBadge } from "./bits";
 import { featuredMarket, featuredPicks } from "./Hero";
 import { Mark } from "./Mark";
@@ -83,8 +83,7 @@ export function Landing({ markets, error, now, onBetCombo }: Props) {
   const prices = useMemo(() => {
     if (!sim || !count) return null;
     const set = selectionSet({ picks }, sim.cluster.numLegs, sim.cluster.valid);
-    if (set.isEmpty()) return { joint: null, naive: null };
-    return { joint: priceOf(sim, set), naive: naivePrice({ picks }, marginals(sim)) };
+    return { joint: set.isEmpty() ? null : priceOf(sim, set) };
   }, [sim, picks, count]);
 
   const toggle = (i: number) =>
@@ -103,8 +102,7 @@ export function Landing({ markets, error, now, onBetCombo }: Props) {
     [markets, now],
   );
   const slipGames = useMemo(() => games.filter((m) => m.legs.length >= 3).slice(0, 6), [games]);
-  const showWhy = !!featured && prices?.joint != null && prices.naive != null && count > 1;
-  useReveal(root, `${!!markets}:${showWhy}:${games.length}`);
+  useReveal(root, `${!!markets}:${games.length}`);
 
   return (
     <div className="landing" ref={root}>
@@ -113,7 +111,7 @@ export function Landing({ markets, error, now, onBetCombo }: Props) {
         <Stand games={slipGames} loading={!markets} onBet={onBetCombo} />
         <Poster market={featured} loading={!markets} picks={picks} onToggle={toggle} joint={prices?.joint ?? null} impossible={!!prices && prices.joint === null} pricing={!!featured && !sim} onBet={() => featured && onBetCombo(featured, picks)} />
         <Programme games={games} loading={!markets} error={error} now={now} />
-        {showWhy && <WhyOnePrice market={featured} picks={picks} joint={prices!.joint!} naive={prices!.naive!} />}
+        <WhyOnePrice market={featured} picks={picks} joint={prices?.joint ?? null} />
         <Devnet />
         <Faq />
         <Close />
@@ -372,8 +370,7 @@ function StandSlip({ market, slot, variant, onBet }: { market: Market; slot: num
   const prices = useMemo(() => {
     if (!sim) return null;
     const set = selectionSet({ picks }, sim.cluster.numLegs, sim.cluster.valid);
-    if (set.isEmpty()) return { joint: null, naive: null };
-    return { joint: priceOf(sim, set), naive: naivePrice({ picks }, marginals(sim)) };
+    return { joint: set.isEmpty() ? null : priceOf(sim, set) };
   }, [sim, picks]);
   const teams = teamsOf(market);
   if (!teams || (prices && prices.joint === null)) return null;
@@ -408,7 +405,7 @@ function StandSlip({ market, slot, variant, onBet }: { market: Market; slot: num
           <div>
             <span className="pslip-k">Combo odds</span>
             <span className="pslip-odds tnum">{prices?.joint != null ? <span className="roll">{odds(prices.joint)}</span> : <span className="skeleton" />}</span>
-            {prices?.naive != null && <span className="pslip-naive tnum">Singles multiplied: {odds(prices.naive)}</span>}
+            <span className="pslip-naive">{chosen.length} picks, one price</span>
           </div>
           <button type="button" className="pslip-go" aria-label={`Bet this combo on ${teams[0]} vs ${teams[1]}`} onClick={() => onBet(market, picks)}>
             <IconArrowRight size={18} aria-hidden />
@@ -479,35 +476,35 @@ export function Programme({ games, loading, error, now }: { games: Market[]; loa
   );
 }
 
-function WhyOnePrice({ market, picks, joint, naive }: { market: Market; picks: Pick[]; joint: number; naive: number }) {
-  const chosen = picks.map((p, i) => (p ? legLabel(market, i) : null)).filter((x): x is string => !!x);
-  const together = joint > naive;
-  const same = Math.abs(joint / naive - 1) < 0.03;
+/** The problem with pricing a same-game combo by multiplying, and what we do instead. */
+function WhyOnePrice({ market, picks, joint }: { market: Market | null; picks: Pick[]; joint: number | null }) {
+  const chosen = market ? picks.map((p, i) => (p ? legLabel(market, i) : null)).filter((x): x is string => !!x) : [];
   return (
     <section className="l-section why" aria-labelledby="why-title" data-reveal>
       <h2 id="why-title">Picks that go together, priced together.</h2>
-      <p className="why-picks">
-        Your picks on {displayName(market)}: <b>{chosen.join(" + ")}</b>
-      </p>
       <div className="duel">
         <div className="duel-side">
-          <span>Multiplying the single odds</span>
-          <b className="tnum">{odds(naive)}</b>
-          <p>Treats every pick as if it had nothing to do with the others.</p>
+          <h3>The problem</h3>
+          <strong>Picks in one game move together.</strong>
+          <p>
+            When the favourite wins, goals are more likely, so "over 2.5" and "both teams score" rise with it. Multiplying the single odds pretends they're unrelated. So sportsbooks
+            guess: they refuse these combos, cap them, or fold the correction into a margin you never see.
+          </p>
         </div>
         <div className="duel-side ours">
-          <span>Predictorial, one price</span>
-          <b className="tnum">{odds(joint)}</b>
-          <p>Prices the exact combo from one table of every way the game can end.</p>
+          <h3>Our fix</h3>
+          <strong>One table for the whole game.</strong>
+          <p>
+            Predictorial prices every way the game can end in one probability table and reads your exact combo off it. One vault backs every combo in the game, so none get
+            refused, and the fee is shown before you sign.
+          </p>
         </div>
       </div>
-      <p className="why-copy">
-        {same
-          ? "These picks barely affect each other, so both ways land close. Change the picks on the ticket above and watch them split."
-          : together
-            ? "These picks tend to happen together: when one lands, the others become more likely. Multiplying ignores that and quotes a price the combo isn't worth. One table gets it right, and one vault pays every combo in the game."
-            : "These picks pull against each other, so the real chance of all of them landing is lower than multiplying suggests, and the combo pays more."}
-      </p>
+      {market && joint !== null && chosen.length > 1 && (
+        <p className="why-picks">
+          Like your picks on {displayName(market)}: <b>{chosen.join(" + ")}</b>, one price, <b className="tnum">{odds(joint)}</b>.
+        </p>
+      )}
     </section>
   );
 }
