@@ -15,6 +15,8 @@ export interface GameView {
   prices: number[];
   open: boolean;
   closedNote?: string;
+  /** Shown while open, e.g. the in-play state. */
+  notice?: { text: string; tone: "live" | "wait" };
   facts: { k: string; v: ReactNode }[];
 }
 
@@ -69,6 +71,12 @@ export function GamePage({ view, picks, onPick, back, children }: Props) {
       </header>
 
       {!view.open && view.closedNote && <p className="banner">{view.closedNote}</p>}
+      {view.open && view.notice && (
+        <p className={`banner ${view.notice.tone}`} role="status">
+          {view.notice.tone === "live" && <span className="dot" aria-hidden />}
+          {view.notice.text}
+        </p>
+      )}
 
       <section className="picks" aria-label="Picks">
         <div className="picks-head">

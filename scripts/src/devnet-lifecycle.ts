@@ -74,7 +74,7 @@ function plan(name: string, close: number): PoolPlan {
 
 async function buy(cluster: Address, set: OutcomeSet, usd: number, step: string) {
   const v = await loadWalletView(conn.rpc, cluster, trader.address);
-  const p = await planBuy({ signer: trader, clusterAddress: cluster, cluster: v.cluster, config: v.config, now: now() }, set, BigInt(usd * 1e6), step);
+  const p = await planBuy({ signer: trader, clusterAddress: cluster, cluster: v.cluster, live: v.live, config: v.config, now: now() }, set, BigInt(usd * 1e6), step);
   const { value: lifetime } = await conn.rpc.getLatestBlockhash({ commitment: "confirmed" }).send();
   const sim = await simulate(conn.rpc, buildMessage(trader, lifetime, p.instructions));
   if (!sim.ok) throw new Error(`${step} failed in simulation:\n${sim.logs.slice(-8).join("\n")}`);
@@ -84,7 +84,7 @@ async function buy(cluster: Address, set: OutcomeSet, usd: number, step: string)
 async function claim(cluster: Address, step: string) {
   const v = await loadWalletView(conn.rpc, cluster, trader.address);
   for (const pos of v.positions) {
-    const p = await planClaim({ signer: trader, clusterAddress: cluster, cluster: v.cluster, config: v.config, now: now() }, pos.position, step);
+    const p = await planClaim({ signer: trader, clusterAddress: cluster, cluster: v.cluster, live: v.live, config: v.config, now: now() }, pos.position, step);
     await record(step, "claim", trader, p.instructions);
   }
 }

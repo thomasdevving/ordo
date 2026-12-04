@@ -78,7 +78,7 @@ if (cmd === "fund") {
 
   const run = async (label: string, make: (ctx: Parameters<typeof planBuy>[0]) => Promise<PlannedTx>) => {
     const v = await view(trader.address);
-    const plan = await make({ signer: trader, clusterAddress: cluster, cluster: v.cluster, config: v.config, now: Math.floor(Date.now() / 1000) });
+    const plan = await make({ signer: trader, clusterAddress: cluster, cluster: v.cluster, live: v.live, config: v.config, now: Math.floor(Date.now() / 1000) });
     const { value: lifetime } = await conn.rpc.getLatestBlockhash({ commitment: "confirmed" }).send();
     const sim = await retry("simulate", () => simulate(conn.rpc, buildMessage(trader, lifetime, plan.instructions)));
     log("e2e", `${label}: simulated`, { ok: sim.ok, cu: sim.unitsConsumed?.toString(), error: sim.error, summary: plan.summary });

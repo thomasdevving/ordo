@@ -8,7 +8,7 @@ import { useSelectedWalletAccount } from "@solana/react";
 import type { UiWalletAccount } from "@wallet-standard/react";
 import { associatedTokenAddress, fetchConfig } from "@predictorial/sdk";
 import { RPC_URL, USDC_MINT } from "../config";
-import { loadCluster, rpc } from "../data/pool";
+import { loadPool, rpc } from "../data/pool";
 import { buildMessage, chainFor, confirm, send, simulate, type Lifetime, type Message, type PlannedTx, type Simulation } from "./onchain";
 
 export const CHAIN = chainFor(RPC_URL);
@@ -101,9 +101,9 @@ export function useTx(signer: TransactionSendingSigner, onConfirmed?: () => void
       setSignature(null);
       setPhase("preparing");
       try {
-        const [config, cluster] = await Promise.all([fetchConfig(rpc), loadCluster(clusterAddress, true)]);
-        if (!config || !cluster) throw new Error("Could not read this pool from devnet. Try again in a moment.");
-        const plan = await make({ signer, clusterAddress: clusterAddress as Address, cluster, config, now: Math.floor(Date.now() / 1000) });
+        const [config, pool] = await Promise.all([fetchConfig(rpc), loadPool(clusterAddress, true)]);
+        if (!config || !pool) throw new Error("Could not read this pool from devnet. Try again in a moment.");
+        const plan = await make({ signer, clusterAddress: clusterAddress as Address, cluster: pool.cluster, live: pool.live, config, now: Math.floor(Date.now() / 1000) });
         const { value: lifetime } = await rpc.getLatestBlockhash({ commitment: "confirmed" }).send();
         const msg = buildMessage(signer, lifetime, plan.instructions);
         const sim = await simulate(rpc, msg);
@@ -128,7 +128,7 @@ export function useTx(signer: TransactionSendingSigner, onConfirmed?: () => void
       const res = await confirm(rpc, sig, pending.lifetime.lastValidBlockHeight);
       setPending(null);
       if (!res.ok) {
-        setError(`The transaction failed: ${res.error}`);
+        setError(explainFailure(res.error));
         setPhase("idle");
         return;
       }
@@ -151,10 +151,26 @@ export function useTx(signer: TransactionSendingSigner, onConfirmed?: () => void
 }
 
 /** Friendly reasons for program errors seen in simulation. */
+const CUSTOM: Record<number, string> = {
+  6010: "Betting on this game closed before your bet landed.",
+  6015: "The pool can't take more on this outcome right now. Try a smaller stake.",
+  6016: "The price moved before your bet landed. Review the new price and try again.",
+  6024: "Live betting paused before your bet landed. Try again in a few seconds.",
+  6025: "The live price went stale before your bet landed. Try again in a few seconds.",
+};
+
+/** A failed transaction's error, in words, for the program errors a bettor can hit. */
+export function explainFailure(err: string | undefined): string {
+  const code = Number(/"Custom":(\d+)/.exec(err ?? "")?.[1]);
+  return CUSTOM[code] ?? `The transaction failed: ${err ?? "unknown error"}`;
+}
+
 export function explainSimulation(sim: Simulation): string {
   const logs = sim.logs.join("\n");
   if (/insufficient funds|0x1\b/i.test(logs)) return "Not enough test USDC in this wallet.";
   if (/AccountNotInitialized|could not find account|InvalidAccountData/i.test(logs + (sim.error ?? ""))) return "This wallet has no test USDC account yet. Get test USDC first.";
+  if (/LiveSuspended/i.test(logs)) return "Live betting is paused for a moment while prices catch up. Try again in a few seconds.";
+  if (/PriceStale/i.test(logs)) return "Waiting for a fresh live price. Try again in a few seconds.";
   if (/TradingClosed|closed/i.test(logs)) return "Betting on this game has closed.";
   if (/Slippage/i.test(logs)) return "The price moved. Review the new price and try again.";
   if (/Exposure/i.test(logs)) return "The pool can't take more on this outcome right now. Try a smaller stake.";

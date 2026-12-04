@@ -10,7 +10,9 @@ import {
   quoteTrade,
   setPrice,
   statePrices,
+  tradingEnd,
   type Cluster,
+  type LiveMarket,
   type Quote,
   type TradeSide,
 } from "@predictorial/sdk";
@@ -71,6 +73,8 @@ export interface Sim {
   source: "sim" | "live";
   legs: LegInfo[];
   cluster: Cluster;
+  /** In-play account of a live pool. */
+  live?: LiveMarket | null;
   now: number;
   positions: SimPosition[];
   /** Traders without an entry here (the crowd) have unlimited funds. */
@@ -150,7 +154,7 @@ export function currentB(sim: Sim): number {
 }
 
 export function isOpen(sim: Sim): boolean {
-  return sim.cluster.status === 1 && sim.now < sim.cluster.closeTime && !sim.settlement;
+  return sim.cluster.status === 1 && sim.now < tradingEnd(sim.cluster, sim.live) && !sim.settlement;
 }
 
 export function positionOf(sim: Sim, owner: string, set: OutcomeSet): SimPosition | undefined {
@@ -172,6 +176,7 @@ export function quote(sim: Sim, set: OutcomeSet, side: TradeSide, quantity: bigi
     now: sim.now,
     held,
     hasIntegrator: opts.integrator ?? false,
+    live: sim.live,
   });
 }
 

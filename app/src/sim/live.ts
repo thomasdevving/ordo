@@ -1,4 +1,4 @@
-import { createSolanaRpc, fetchAllClusters, fetchCluster, fetchLegByAddress, type Cluster } from "@predictorial/sdk";
+import { createSolanaRpc, fetchAllClusters, fetchCluster, fetchLegByAddress, fetchLiveMarket, tradingEnd, type Cluster } from "@predictorial/sdk";
 import type { Address, LegInfo, Sim } from "./engine";
 import { YOU } from "./engine";
 import { DEMO_WALLET } from "./demo";
@@ -30,9 +30,10 @@ async function legInfos(rpcUrl: string, cluster: Cluster): Promise<LegInfo[]> {
  * copy only; the Blink link is how a trade reaches the program.
  */
 export async function simFromLive(rpcUrl: string, address: Address, known?: Cluster): Promise<Sim> {
-  const cluster = known ?? (await fetchCluster(createSolanaRpc(rpcUrl), address));
+  const rpc = createSolanaRpc(rpcUrl);
+  const cluster = known ?? (await fetchCluster(rpc, address));
   if (!cluster) throw new Error("cluster account not found");
-  const legs = await legInfos(rpcUrl, cluster);
+  const [legs, live] = await Promise.all([legInfos(rpcUrl, cluster), cluster.live ? fetchLiveMarket(rpc, address) : null]);
   const now = Math.floor(Date.now() / 1000);
   return {
     address,
@@ -41,7 +42,8 @@ export async function simFromLive(rpcUrl: string, address: Address, known?: Clus
     source: "live",
     legs,
     cluster,
-    now: Math.min(Math.max(now, cluster.openTime), cluster.closeTime),
+    live,
+    now: Math.min(Math.max(now, cluster.openTime), tradingEnd(cluster, live)),
     positions: [],
     wallets: { [YOU]: DEMO_WALLET },
     vaultFees: 0n,

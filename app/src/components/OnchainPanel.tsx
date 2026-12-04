@@ -87,6 +87,7 @@ function Connected({ account, chain, rpcUrl, clusterAddress, set, comboLabel, st
         signer,
         clusterAddress,
         cluster: fresh.cluster,
+        live: fresh.live,
         config: fresh.config,
         now: Math.floor(Date.now() / 1000),
       });

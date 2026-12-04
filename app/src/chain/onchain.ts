@@ -25,12 +25,14 @@ import {
   createSolanaRpc,
   fetchCluster,
   fetchConfig,
+  fetchLiveMarket,
   fetchLpPositions,
   fetchPositions,
   ix,
   quoteTrade,
   type Cluster,
   type Config,
+  type LiveMarket,
   type LpPosition,
   type OutcomeSet,
   type Position,
@@ -98,6 +100,8 @@ interface Ctx {
   signer: TransactionSigner;
   clusterAddress: Address;
   cluster: Cluster;
+  /** In-play account, when the pool went live. */
+  live: LiveMarket | null;
   config: Config;
   now: number;
 }
@@ -116,6 +120,7 @@ export async function planBuy(c: Ctx, set: OutcomeSet, stake: bigint, label: str
     now: c.now,
     vaultFeeBps: c.config.vaultFeeBps,
     integratorShareBps: c.config.integratorShareBps,
+    live: c.live,
   });
   if (!quote.ok) throw new Error(quote.reason ?? "cannot quote this trade");
   const limit = (quote.total * BigInt(10_000 + slippageBps)) / 10_000n;
@@ -130,6 +135,7 @@ export async function planBuy(c: Ctx, set: OutcomeSet, stake: bigint, label: str
     traderToken: await tokenAccount(c.signer.address, c.cluster.mint),
     treasury: c.config.treasury,
     mint: c.cluster.mint,
+    live: c.cluster.live,
   });
   return {
     quote,
@@ -153,6 +159,7 @@ export async function planCashOut(c: Ctx, position: Position, label: string, sli
     vaultFeeBps: c.config.vaultFeeBps,
     integratorShareBps: c.config.integratorShareBps,
     held: position.shares,
+    live: c.live,
   });
   if (!quote.ok) throw new Error(quote.reason ?? "cannot quote this cash-out");
   const limit = (quote.total * BigInt(10_000 - slippageBps)) / 10_000n;
@@ -167,6 +174,7 @@ export async function planCashOut(c: Ctx, position: Position, label: string, sli
     traderToken: await tokenAccount(c.signer.address, c.cluster.mint),
     treasury: c.config.treasury,
     mint: c.cluster.mint,
+    live: c.cluster.live,
   });
   return {
     quote,
@@ -258,6 +266,7 @@ export async function confirm(rpc: Rpc, signature: string, lastValidBlockHeight:
 export interface WalletView {
   config: Config;
   cluster: Cluster;
+  live: LiveMarket | null;
   usdc: bigint | null;
   positions: { address: Address; position: Position }[];
   lp: { address: Address; lp: LpPosition } | null;
@@ -268,6 +277,7 @@ export async function loadWalletView(rpc: Rpc, clusterAddress: Address, owner: A
   const [config, cluster] = await Promise.all([fetchConfig(rpc), fetchCluster(rpc, clusterAddress)]);
   if (!config) throw new Error("program config not found on this RPC");
   if (!cluster) throw new Error("cluster account not found on this RPC");
+  const live = cluster.live ? await fetchLiveMarket(rpc, clusterAddress) : null;
   const ata = await tokenAccount(owner, cluster.mint);
   const [balance, positions, lps] = await Promise.all([
     rpc
@@ -281,6 +291,7 @@ export async function loadWalletView(rpc: Rpc, clusterAddress: Address, owner: A
   return {
     config,
     cluster,
+    live,
     usdc: balance,
     positions: positions.filter((p) => p.position.cluster === clusterAddress && p.position.shares > 0n),
     lp: lps.find((l) => l.lp.cluster === clusterAddress) ?? null,

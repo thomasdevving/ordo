@@ -16,6 +16,7 @@ import {
   actionUrl,
   comboCardUrl,
   ix,
+  livePhase,
   noLabel,
   OutcomeSet,
   quoteTrade,
@@ -24,6 +25,7 @@ import {
   TOKEN_PROGRAM_ID,
   USDC,
   type Cluster,
+  type LiveMarket,
   type ComboLink,
   type Config,
 } from "@predictorial/sdk";
@@ -61,7 +63,8 @@ export function pickLabels(set: OutcomeSet, c: Cluster, legs: string[]): string[
   return picks.flatMap((p, i) => (p === null ? [] : [p ? legs[i] : noLabel(legs[i])]));
 }
 
-export function closesAt(closeTime: number, now: number): string {
+export function closesAt(closeTime: number, now: number, liveUntil?: number): string {
+  if (now >= closeTime && liveUntil !== undefined && now < liveUntil) return "Live · in play";
   if (now >= closeTime) return "Closed";
   const d = new Date(closeTime * 1000);
   return `Closes ${d.toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC" })} UTC`;
@@ -79,10 +82,19 @@ export function appComboUrl(app: string, link: ComboLink): string {
 }
 
 /** Solana Actions GET body for a combo link. */
-export function describeAction(base: string, link: ComboLink, c: Cluster, info: MarketInfo, now: number, app?: string) {
+export function describeAction(base: string, link: ComboLink, c: Cluster, info: MarketInfo, now: number, app?: string, live: LiveMarket | null = null) {
   const { p, odds } = comboPrice(c, link.set);
   const picks = pickLabels(link.set, c, info.legs);
-  const open = c.statusName === "open" && now < c.closeTime;
+  // A live pool without its live account can't be traded; treat it as closed.
+  const phase = c.live && !live ? "ended" : livePhase(c, live, now);
+  const closed =
+    phase === "ended"
+      ? "Betting on this combo has closed."
+      : phase === "paused"
+        ? "Live betting is paused for a moment. Try again in a few seconds."
+        : phase === "stale"
+          ? "Waiting for a fresh live price. Try again in a few seconds."
+          : null;
   const kind = picks.length > 1 ? `${picks.length}-pick combo` : "Single";
   return {
     type: "action",
@@ -90,7 +102,7 @@ export function describeAction(base: string, link: ComboLink, c: Cluster, info: 
     title: picks.join(" + "),
     description: `${info.name} · ${info.category}. ${kind} at ${odds ? odds.toFixed(2) + "×" : "-"} (${(p * 100).toFixed(1)}% chance). One pool prices every combination of these picks, so related picks are priced together instead of multiplied. Devnet beta, test USDC only.`,
     label: "Bet",
-    ...(open ? {} : { disabled: true, error: { message: "Betting on this combo has closed." } }),
+    ...(closed ? { disabled: true, error: { message: closed } } : {}),
     links: {
       actions: [
         ...STAKES.map((s) => ({ type: "transaction", label: `$${s}`, href: hrefFor(base, link, String(s)) })),
@@ -110,6 +122,8 @@ export interface BuildArgs {
   link: ComboLink;
   account: Address;
   cluster: Cluster;
+  /** In-play account, for pools that went live. */
+  live?: LiveMarket | null;
   clusterAddress: Address;
   config: Config;
   blockhash: { blockhash: Blockhash; lastValidBlockHeight: bigint };
@@ -133,6 +147,7 @@ export async function buildBuy(a: BuildArgs): Promise<{ transaction: string; mes
     vaultFeeBps: a.config.vaultFeeBps,
     integratorShareBps: a.config.integratorShareBps,
     hasIntegrator: !!a.integratorToken,
+    live: a.live ?? null,
   });
   if (!q.ok) throw new Error(q.reason ?? "cannot quote");
   const limit = (q.total * BigInt(10_000 + (a.slippageBps ?? 100))) / 10_000n;
@@ -148,6 +163,7 @@ export async function buildBuy(a: BuildArgs): Promise<{ transaction: string; mes
     treasury: a.config.treasury,
     mint: a.config.usdcMint,
     integratorToken: a.integratorToken,
+    live: a.cluster.live,
   });
   const msg = pipe(
     createTransactionMessage({ version: 0 }),

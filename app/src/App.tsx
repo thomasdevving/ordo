@@ -10,7 +10,7 @@ import {
   IconSearch,
   IconX,
 } from "@tabler/icons-react";
-import { OutcomeSet, type Quote } from "@predictorial/sdk";
+import { livePhase, OutcomeSet, tradingEnd, type Quote } from "@predictorial/sdk";
 import { ClockBar, SettlePanel } from "./components/Controls";
 import { Positions } from "./components/Positions";
 import { WalletButton } from "./components/WalletButton";
@@ -18,10 +18,11 @@ import { useFaucet } from "./chain/faucet";
 import { useOnboarding, type OnboardingStep } from "./chain/onboarding";
 import { useDevnetAccount, useUsdcBalance } from "./chain/useTx";
 import {
-  canBet,
   CATEGORIES,
+  clockTime,
   displayName,
   kickoffClock,
+  liveOpen,
   phaseOf,
   teamsOf,
   useMarkets,
@@ -152,7 +153,7 @@ export function App() {
     let live = 0;
     for (const m of markets ?? []) {
       const ph = phaseOf(m, now);
-      if (ph === "upcoming") by[m.category] = (by[m.category] ?? 0) + 1;
+      if (ph === "upcoming" || liveOpen(m, now)) by[m.category] = (by[m.category] ?? 0) + 1;
       if (ph === "inplay") live++;
     }
     return { by, live };
@@ -200,7 +201,7 @@ export function App() {
           {route.page === "market" &&
             (routeMarket ? (
               <GamePage
-                view={liveView(routeMarket, pageSim, now)}
+                view={liveView(routeMarket, pageSim, Math.max(now, pageSim?.now ?? 0))}
                 picks={slip.address === routeMarket.address ? slip.picks : null}
                 onPick={(i, side) => pickMarket(routeMarket, i, side)}
                 back={{ href: href({ page: "home", category: routeMarket.category }), label: routeMarket.category }}
@@ -284,18 +285,41 @@ function liveView(m: Market, sim: Sim | null, now: number): GameView {
   const prices = sim ? marginals(sim) : m.legs.map((l) => l.price);
   const legs = sim?.legs ?? legsOf(m);
   const phase = phaseOf(m, now);
+  // The pool's own accounts are fresher than /markets; prefer them for the live state.
+  const live = sim?.live ?? null;
+  const until = live?.liveUntil ?? m.live?.until ?? m.closeTime;
+  const inPlayLive = phase === "inplay" && liveOpen(m, now) && (!sim || now < tradingEnd(sim.cluster, live));
+  const feePct = ((live?.liveFeeBps ?? m.live?.feeBps ?? 0) / 100).toFixed(live?.liveFeeBps && live.liveFeeBps % 100 ? 1 : 0);
+  const state = sim && live ? livePhase(sim.cluster, live, now) : null;
+  const notice: GameView["notice"] = !inPlayLive
+    ? m.live && phase === "upcoming"
+      ? { tone: "live", text: "Live betting stays open after kickoff, with prices that follow the game." }
+      : undefined
+    : state === "paused"
+      ? { tone: "wait", text: "Betting is paused for a moment while prices catch up with the game." }
+      : state === "stale"
+        ? { tone: "wait", text: "Waiting for a fresh price from the game. Betting resumes in a few seconds." }
+        : { tone: "live", text: `Live betting: prices follow the game every few seconds. In-play bets carry a ${feePct}% extra fee.` };
   return {
     title: displayName(m),
     category: m.category,
     teams: teamsOf(m),
     pill: <StatePill market={m} now={now} />,
-    when: phase === "upcoming" ? `Kickoff ${kickoffClock(m.closeTime)} · betting closes at kickoff` : `Kicked off ${kickoffClock(m.closeTime)}`,
+    when:
+      phase === "upcoming"
+        ? `Kickoff ${kickoffClock(m.closeTime)} · ${m.live ? "live betting in play" : "betting closes at kickoff"}`
+        : inPlayLive
+          ? `Kicked off ${kickoffClock(m.closeTime)} · live betting until ${clockTime(until)} at the latest`
+          : `Kicked off ${kickoffClock(m.closeTime)}`,
     legs,
     prices,
-    open: canBet(m, now) && !!sim,
+    open: (phase === "upcoming" || inPlayLive) && !!sim,
+    notice,
     closedNote:
       phase === "inplay"
-        ? "This game is in play, so betting is closed. The pool settles from the official result after the final whistle."
+        ? m.live
+          ? "Live betting has ended for this game. The pool settles from the official result after the final whistle."
+          : "This game is in play, so betting is closed. The pool settles from the official result after the final whistle."
         : phase === "final"
           ? "This game is settled. Winning bets can be claimed from My bets."
           : phase === "void"

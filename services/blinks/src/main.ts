@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { address, type Address } from "@solana/kit";
-import { comboCardUrl, fetchCluster, markSvg, fetchConfig, fetchLegByAddress, fetchRaw, fixTeams, parseActionUrl, type Cluster, type ComboLink } from "@predictorial/sdk";
+import { comboCardUrl, fetchCluster, fetchLiveMarket, markSvg, tradingEnd, fetchConfig, fetchLegByAddress, fetchRaw, fixTeams, parseActionUrl, type Cluster, type ComboLink } from "@predictorial/sdk";
 import { arg, connect, log } from "@predictorial/service-common";
 import { appComboUrl, buildBuy, closesAt, comboPrice, describeAction, pickLabels, usdcAccount, type MarketInfo } from "./action";
 import { comboCard, comboCardWide, escapeXml, type CardInput } from "./card";
@@ -136,11 +136,12 @@ createServer(async (req, res) => {
     if (amount) link.amount = Number(amount);
     const cluster = await fetchCluster(conn.rpc, address(link.cluster));
     if (!cluster) return send(res, 404, { message: "unknown cluster" });
+    const live = cluster.live ? await fetchLiveMarket(conn.rpc, address(link.cluster)) : null;
     const now = Math.floor(Date.now() / 1000);
 
     const about = await info(link.cluster, cluster);
     const { p, odds } = comboPrice(cluster, link.set);
-    const card: CardInput = { game: about.name, category: about.category, picks: pickLabels(link.set, cluster, about.legs), odds, chance: p, when: closesAt(cluster.closeTime, now) };
+    const card: CardInput = { game: about.name, category: about.category, picks: pickLabels(link.set, cluster, about.legs), odds, chance: p, when: closesAt(cluster.closeTime, now, live ? tradingEnd(cluster, live) : undefined) };
     if (image) {
       const cache = { "cache-control": "public, max-age=60" };
       if (image === "card.svg") return send(res, 200, comboCard(card), "image/svg+xml", cache);
@@ -148,7 +149,7 @@ createServer(async (req, res) => {
       return send(res, 200, png, "image/png", cache);
     }
     if (page) return send(res, 200, sharePage(link, card), "text/html; charset=utf-8", { "cache-control": "public, max-age=60" });
-    if (req.method === "GET") return send(res, 200, describeAction(base, link, cluster, about, now, app));
+    if (req.method === "GET") return send(res, 200, describeAction(base, link, cluster, about, now, app, live));
     if (req.method === "POST") {
       const { account } = JSON.parse((await readBody(req)) || "{}") as { account?: string };
       if (!account) return send(res, 400, { message: "missing account" });
@@ -160,7 +161,7 @@ createServer(async (req, res) => {
         if (await fetchRaw(conn.rpc, ata)) integratorToken = ata;
       }
       const { value: blockhash } = await conn.rpc.getLatestBlockhash().send();
-      const out = await buildBuy({ link, account: address(account), cluster, clusterAddress: address(link.cluster), config, blockhash, now, integratorToken });
+      const out = await buildBuy({ link, account: address(account), cluster, live, clusterAddress: address(link.cluster), config, blockhash, now, integratorToken });
       log("blinks", "built", { cluster: link.cluster, account, amount: link.amount });
       return send(res, 200, { type: "transaction", ...out });
     }

@@ -110,6 +110,7 @@ export function clusterFromPrior(probs: number[], valid: OutcomeSet, numLegs: nu
     status: 1,
     statusName: "open",
     voidReason: 0,
+    live: false,
   };
 }
 

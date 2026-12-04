@@ -2,15 +2,15 @@ import { useEffect, useState } from "react";
 import { useWalletAccountTransactionSendingSigner } from "@solana/react";
 import type { UiWalletAccount } from "@wallet-standard/react";
 import { IconExternalLink } from "@tabler/icons-react";
-import { fetchPositions, type Cluster, type Position } from "@predictorial/sdk";
+import { fetchPositions, type Position } from "@predictorial/sdk";
 import type { Address } from "@solana/kit";
 import { explorerTx, planCashOut, planClaim } from "../chain/onchain";
 import { CHAIN, explainSimulation, useChainVersion, useDevnetAccount, useTx } from "../chain/useTx";
 import { RPC_URL } from "../config";
 import { displayName, odds, phaseOf, type Market } from "../data/markets";
-import { legsOf, loadCluster, rpc, simFromMarket } from "../data/pool";
+import { legsOf, loadPool, rpc, simFromMarket, type PoolAccounts } from "../data/pool";
 import { selectionFromSet } from "../sim/combo";
-import { priceOf, quoteCashOut } from "../sim/engine";
+import { isOpen, priceOf, quoteCashOut } from "../sim/engine";
 import { usdc } from "../format";
 import { WalletButton } from "../components/WalletButton";
 import { StatePill } from "./bits";
@@ -20,7 +20,7 @@ interface Row {
   address: string;
   position: Position;
   market: Market | null;
-  cluster: Cluster | null;
+  pool: PoolAccounts | null;
 }
 
 export function MyBets({ markets, now }: { markets: Market[] | null; now: number }) {
@@ -59,7 +59,7 @@ function BetList({ account, markets, now }: { account: UiWalletAccount; markets:
             address: p.address,
             position: p.position,
             market: markets?.find((m) => m.address === p.position.cluster) ?? null,
-            cluster: await loadCluster(p.position.cluster, true).catch(() => null),
+            pool: await loadPool(p.position.cluster, true).catch(() => null),
           })),
         );
         if (live) setRows(out.sort((a, b) => (b.market?.closeTime ?? 0) - (a.market?.closeTime ?? 0)));
@@ -138,7 +138,8 @@ function BetList({ account, markets, now }: { account: UiWalletAccount; markets:
 }
 
 function BetRow({ row, now, busy, disabled, onAct }: { row: Row; now: number; busy: boolean; disabled: boolean; onAct: (kind: "cashout" | "claim", label: string) => void }) {
-  const { position: p, market: m, cluster: c } = row;
+  const { position: p, market: m, pool } = row;
+  const c = pool?.cluster ?? null;
   const legs = m ? legsOf(m) : null;
   const sel = c ? selectionFromSet(p.outcomeSet, c.numLegs, c.valid) : null;
   const pickLines =
@@ -148,9 +149,9 @@ function BetRow({ row, now, busy, disabled, onAct }: { row: Row; now: number; bu
   const label = pickLines.join(" + ");
   const status = c?.statusName;
   const won = status === "settled" && c ? p.outcomeSet.contains(c.realizedState) : null;
-  const sim = m && c ? simFromMarket(m, c) : null;
+  const sim = m && pool ? simFromMarket(m, pool) : null;
   const price = sim ? priceOf(sim, p.outcomeSet) : null;
-  const cashOut = sim && status === "open" && now < (c?.closeTime ?? 0) ? quoteCashOut(sim, { owner: "you", set: p.outcomeSet, shares: p.shares, netCost: p.netCost, feesPaid: p.feesPaid }) : null;
+  const cashOut = sim && isOpen(sim) ? quoteCashOut(sim, { owner: "you", set: p.outcomeSet, shares: p.shares, netCost: p.netCost, feesPaid: p.feesPaid }) : null;
   const staked = p.netCost + p.feesPaid;
 
   return (

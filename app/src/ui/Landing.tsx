@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { IconArrowRight, IconBrandGithub, IconCheck, IconChevronDown, IconChevronRight, IconPlus } from "@tabler/icons-react";
-import { canBet, displayName, kickoffClock, legLabel, odds, shortLabel, teamsOf, type Market } from "../data/markets";
+import { displayName, isUpcoming, kickoffClock, legLabel, odds, shortLabel, teamsOf, type Market } from "../data/markets";
 import { usePool } from "../data/pool";
 import { selectionSet, type Pick } from "../sim/combo";
 import { priceOf } from "../sim/engine";
@@ -96,7 +96,7 @@ export function Landing({ markets, error, now, onBetCombo }: Props) {
   const games = useMemo(
     () =>
       (markets ?? [])
-        .filter((m) => canBet(m, now) && teamsOf(m) && m.closeTime - now < 8 * 86400)
+        .filter((m) => isUpcoming(m, now) && teamsOf(m) && m.closeTime - now < 8 * 86400)
         .sort((a, b) => a.closeTime - b.closeTime)
         .slice(0, 8),
     [markets, now],

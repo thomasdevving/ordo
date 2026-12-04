@@ -44,7 +44,7 @@ async function ctx() {
   // The demo cluster's id is a display placeholder; onchain code needs a real address.
   const sim = { ...createDemoSim(), address: (await generateKeyPairSigner()).address };
   const signer = await generateKeyPairSigner();
-  return { sim, signer, c: { signer, clusterAddress: sim.address, cluster: sim.cluster, config, now: sim.now } };
+  return { sim, signer, c: { signer, clusterAddress: sim.address, cluster: sim.cluster, live: null, config, now: sim.now } };
 }
 
 /** A Wallet Standard-style signer: signs and sends in one call, as wallets do. */
@@ -189,5 +189,41 @@ describe("confirmation", () => {
   it("gives up when the blockhash expires", async () => {
     const res = await confirm(rpcWith([null], 101n), "s", 100n, 0);
     expect(res).toEqual({ ok: false, error: "blockhash expired before confirmation" });
+  });
+});
+
+describe("in-play bets", () => {
+  async function liveCtx(over: Partial<import("@predictorial/sdk").LiveMarket> = {}) {
+    const { c, signer, sim } = await ctx();
+    const kickoff = c.now - 600;
+    const cluster = { ...c.cluster, live: true, closeTime: kickoff };
+    const live = { cluster: sim.address, liveUntil: kickoff + 3 * 3600, freshAt: c.now - 2, maxStale: 20, liveFeeBps: 100, suspended: false, bump: 255, ...over };
+    return { c: { ...c, cluster, live }, signer, sim };
+  }
+
+  it("sends the live account with the trade and charges the in-play fee", async () => {
+    const { c } = await liveCtx();
+    const plan = await planBuy(c, OutcomeSet.fromStates([0]), 10_000_000n, "combo", 100);
+    const trade = plan.instructions[1];
+    const { liveAddress } = await import("@predictorial/sdk");
+    expect(trade.accounts?.at(-1)?.address).toBe(await liveAddress(c.clusterAddress));
+    const free = await planBuy({ ...c, live: { ...c.live, liveFeeBps: 0 } }, OutcomeSet.fromStates([0]), 10_000_000n, "combo", 100);
+    expect(plan.quote!.fee.total).toBeGreaterThan(free.quote!.fee.total);
+  });
+
+  it("refuses to plan a bet while paused, stale, or without the live account", async () => {
+    const set = OutcomeSet.fromStates([0]);
+    await expect(planBuy((await liveCtx({ suspended: true })).c, set, 10_000_000n, "x")).rejects.toThrow(/paused/);
+    const stale = await liveCtx();
+    await expect(planBuy({ ...stale.c, live: { ...stale.c.live, freshAt: stale.c.now - 21 } }, set, 10_000_000n, "x")).rejects.toThrow(/fresh/);
+    await expect(planBuy({ ...stale.c, live: null }, set, 10_000_000n, "x")).rejects.toThrow(/live state/);
+    await expect(planBuy({ ...stale.c, now: stale.c.live.liveUntil }, set, 10_000_000n, "x")).rejects.toThrow(/closed/);
+  });
+
+  it("explains live failures in words", async () => {
+    const { explainFailure } = await import("../src/chain/useTx");
+    expect(explainFailure('{"InstructionError":[1,{"Custom":6024}]}')).toMatch(/paused/);
+    expect(explainFailure('{"InstructionError":[1,{"Custom":6025}]}')).toMatch(/stale/);
+    expect(explainFailure('{"InstructionError":[1,{"Custom":1}]}')).toMatch(/failed/);
   });
 });

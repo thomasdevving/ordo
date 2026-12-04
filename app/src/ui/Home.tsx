@@ -46,7 +46,7 @@ export function Home({ markets, error, now, query, category, live, slip, onPick,
       <Section title="In play" count={inplay.length} live>
         {inplay.length ? (
           <>
-            <p className="section-note">Betting closes at kickoff. These pools settle from the official results once the games end.</p>
+            <p className="section-note">Games marked Live keep taking bets while they play, with prices that follow the score. The rest closed at kickoff. Every pool settles from the official result.</p>
             <div className="grid">{inplay.map(card)}</div>
           </>
         ) : (

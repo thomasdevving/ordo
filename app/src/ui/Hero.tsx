@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { IconArrowRight } from "@tabler/icons-react";
-import { canBet, kickoffText, legLabel, odds, teamsOf, type Market } from "../data/markets";
+import { isUpcoming, kickoffText, legLabel, odds, teamsOf, type Market } from "../data/markets";
 import { usePool } from "../data/pool";
 import { selectionSet, type Pick } from "../sim/combo";
 import { priceOf } from "../sim/engine";
@@ -8,7 +8,7 @@ import { TeamBadge } from "./bits";
 
 /** The next game with a full set of picks: the hero builds a real combo from it. */
 export function featuredMarket(markets: Market[], now: number): Market | null {
-  const games = markets.filter((m) => canBet(m, now) && teamsOf(m) && m.legs.length >= 3);
+  const games = markets.filter((m) => isUpcoming(m, now) && teamsOf(m) && m.legs.length >= 3);
   games.sort((a, b) => a.closeTime - b.closeTime);
   return games[0] ?? null;
 }

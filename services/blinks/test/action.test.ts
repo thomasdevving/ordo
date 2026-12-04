@@ -80,3 +80,46 @@ describe("combo card", () => {
     expect(clip("Los Angeles Lakers win by over 10.5 points tonight", 30)).toBe("Los Angeles Lakers win by…");
   });
 });
+
+describe("live combo blink", async () => {
+  const { decodeLiveMarket, liveAddress } = await import("@predictorial/sdk");
+  const { closesAt } = await import("../src/action");
+  const liveFx = (await import("../../../sdk/test/fixtures/live.json")).default;
+  const lc = decodeCluster(Uint8Array.from(Buffer.from(liveFx.clusterData, "base64")));
+  const live = decodeLiveMarket(Uint8Array.from(Buffer.from(liveFx.liveData, "base64")));
+  const llink = { cluster: address(liveFx.cluster), set: OutcomeSet.fromHex(liveFx.trade.set), amount: 10 };
+  const info = { name: "Game", category: "NBA", legs: Array.from({ length: lc.numLegs }, (_, i) => `Leg ${i}`) };
+  const K = liveFx.kickoff;
+  const disabled = (now: number, l: typeof live | null) => {
+    const a = describeAction("https://combos.example", llink, lc, info, now, undefined, l);
+    return "disabled" in a ? (a.error?.message ?? "") : null;
+  };
+
+  it("stays open in play while the price is fresh, and says why when not", () => {
+    expect(disabled(K + 610, live)).toBeNull();
+    expect(disabled(K + 610, { ...live, suspended: true })).toMatch(/paused/);
+    expect(disabled(K + 640, live)).toMatch(/fresh/);
+    expect(disabled(K + 3 * 3600, live)).toMatch(/closed/);
+    // Without the live account the trade would fail, so the blink is closed.
+    expect(disabled(K - 60, null)).toMatch(/closed/);
+    expect(closesAt(K, K + 600, live.liveUntil)).toBe("Live · in play");
+    expect(closesAt(K, K + 3 * 3600, live.liveUntil)).toBe("Closed");
+  });
+
+  it("builds an in-play trade with the live account", async () => {
+    const out = await buildBuy({
+      link: llink,
+      account: address(fixture.owner),
+      cluster: lc,
+      live,
+      clusterAddress: address(liveFx.cluster),
+      config: { ...config, usdcMint: lc.mint },
+      blockhash: { blockhash: "11111111111111111111111111111111" as Blockhash, lastValidBlockHeight: 1n },
+      now: K + 610,
+    });
+    const tx = getTransactionDecoder().decode(getBase64Encoder().encode(out.transaction));
+    const msg = getCompiledTransactionMessageDecoder().decode(tx.messageBytes);
+    expect(msg.staticAccounts).toContain(await liveAddress(address(liveFx.cluster)));
+    await expect(buildBuy({ link: llink, account: address(fixture.owner), cluster: lc, live: { ...live, suspended: true }, clusterAddress: address(liveFx.cluster), config, blockhash: { blockhash: "11111111111111111111111111111111" as Blockhash, lastValidBlockHeight: 1n }, now: K + 610 })).rejects.toThrow(/paused/);
+  });
+});

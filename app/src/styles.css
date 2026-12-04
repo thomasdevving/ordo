@@ -2603,3 +2603,23 @@ button {
     display: none;
   }
 }
+
+.banner.live,
+.banner.wait {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.banner.live {
+  background: var(--live-soft);
+  border-color: rgb(255 61 110 / 0.4);
+  color: var(--text);
+}
+.banner.live .dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--live);
+  box-shadow: 0 0 0 4px var(--live-soft);
+}

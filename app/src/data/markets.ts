@@ -13,13 +13,28 @@ export interface MarketLeg {
   price: number;
 }
 
+/** In-play window of a game the keeper took live. */
+export interface LiveInfo {
+  /** Betting may continue until this unix time. */
+  until: number;
+  /** Paused while the price catches up with the game. */
+  suspended: boolean;
+  /** When the keeper last posted a price. */
+  freshAt: number;
+  maxStale: number;
+  /** Extra fee on in-play bets. */
+  feeBps: number;
+}
+
 export interface Market {
   address: string;
   name: string;
   category: string;
   status: "funding" | "open" | "closed" | "settled" | "voided" | string;
-  /** Kickoff, unix seconds; trading stops here. */
+  /** Kickoff, unix seconds; pre-match trading stops here. */
   closeTime: number;
+  /** Set once the keeper takes the game live; betting then runs past kickoff. */
+  live?: LiveInfo | null;
   legs: MarketLeg[];
   cash: bigint;
   volume: bigint;
@@ -90,7 +105,14 @@ export function phaseOf(m: Market, now: number): Phase {
   return now >= m.closeTime ? "inplay" : "upcoming";
 }
 
-export const canBet = (m: Market, now: number) => phaseOf(m, now) === "upcoming";
+/** In play with the live window still running (bets may be paused for a moment). */
+export const liveOpen = (m: Market, now: number) => m.status === "open" && !!m.live && now >= m.closeTime && now < m.live.until;
+
+/** Taking bets now: before kickoff, or in play on a live game. */
+export const canBet = (m: Market, now: number) => phaseOf(m, now) === "upcoming" || liveOpen(m, now);
+
+/** Before kickoff. */
+export const isUpcoming = (m: Market, now: number) => phaseOf(m, now) === "upcoming";
 
 /** "18m", "2h 05m", or a weekday and time for later kickoffs. */
 export function kickoffText(closeTime: number, now: number): string {
@@ -102,6 +124,11 @@ export function kickoffText(closeTime: number, now: number): string {
   const days = Math.floor(s / 86400);
   if (days > 6) return d.toLocaleDateString("en-GB", { month: "short", day: "numeric" });
   return d.toLocaleString("en-GB", { weekday: "short", hour: "numeric", minute: "2-digit" });
+}
+
+/** "21:30" in the viewer's time zone. */
+export function clockTime(t: number): string {
+  return new Date(t * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 }
 
 export function kickoffClock(closeTime: number): string {
