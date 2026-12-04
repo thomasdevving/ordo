@@ -94,10 +94,13 @@ interface DayPage {
   to: number;
 }
 
-/** Start of the local day `offset` days from `now` (unix seconds). */
-function dayStart(now: number, offset: number) {
-  const d = new Date(now * 1000);
-  d.setHours(24 * offset, 0, 0, 0);
+/** A betting day runs until 6am, so a game after midnight still counts as tonight. */
+const DAY_ROLLOVER_HOURS = 6;
+
+/** Start of the local betting day `offset` days from `now` (unix seconds). */
+export function dayStart(now: number, offset: number) {
+  const d = new Date((now - DAY_ROLLOVER_HOURS * 3600) * 1000);
+  d.setHours(24 * offset + DAY_ROLLOVER_HOURS, 0, 0, 0);
   return d.getTime() / 1000;
 }
 
