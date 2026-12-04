@@ -58,6 +58,8 @@ pub enum AmmError {
     LiveAccountMissing,
     #[msg("In-play window is out of range")]
     LiveWindowInvalid,
+    #[msg("A hedge must improve the vault's worst case")]
+    HedgeDoesNotHelp,
 }
 
 impl From<amm_math::MathError> for AmmError {

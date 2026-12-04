@@ -39,6 +39,8 @@ pub struct Env {
     /// Append the live account to trade, update_base, close and resolve when
     /// the cluster is live, as the SDK does. Tests turn this off to leave it out.
     pub auto_live: bool,
+    /// Owner of the leg ledgers (config.ledger_program): a fake DFlow id, or the mirror program.
+    pub ledger_program: Pubkey,
 }
 
 pub type TxResult = Result<TransactionMetadata, FailedTransactionMetadata>;
@@ -70,7 +72,15 @@ pub fn ticker(s: &str) -> [u8; 48] {
 
 impl Env {
     pub fn new() -> Self {
+        Self::with_ledger_program(DFLOW, None)
+    }
+
+    /// An environment whose ledgers belong to `ledger_program`, optionally loaded from `program_so`.
+    pub fn with_ledger_program(ledger_program: Pubkey, program_so: Option<&[u8]>) -> Self {
         let mut svm = LiteSVM::new();
+        if let Some(bytes) = program_so {
+            svm.add_program(ledger_program, bytes).unwrap();
+        }
         svm.set_sysvar(&clock(START));
         let admin = Keypair::new();
         svm.airdrop(&admin.pubkey(), 1_000_000_000_000).unwrap();
@@ -84,7 +94,7 @@ impl Env {
         svm.set_account(pd, acc).unwrap();
 
         let mint = Pubkey::new_unique();
-        let mut env = Env { svm, admin, mint, treasury: Pubkey::default(), config: Pubkey::default(), legs: vec![], auto_live: true };
+        let mut env = Env { svm, admin, mint, treasury: Pubkey::default(), config: Pubkey::default(), legs: vec![], auto_live: true, ledger_program };
         env.create_mint(mint);
         let treasury_owner = Pubkey::new_unique();
         env.treasury = env.token_account(&treasury_owner, 0);
@@ -105,7 +115,7 @@ impl Env {
             data: combo_amm::instruction::InitConfig {
                 args: InitConfigArgs {
                     admin: env.admin.pubkey(),
-                    ledger_program: DFLOW,
+                    ledger_program,
                     vault_fee_bps: 8000,
                     integrator_share_bps: 5000,
                 },
@@ -190,13 +200,15 @@ impl Env {
     pub fn set_ledger(&mut self, leg: usize, result: u8, settled: u8) {
         let f = &self.legs[leg];
         let (ledger, mint) = (f.ledger, f.yes_mint);
-        self.set_raw(ledger, DFLOW, ledger_bytes(&mint, result, settled));
+        let owner = self.ledger_program;
+        self.set_raw(ledger, owner, ledger_bytes(&mint, result, settled));
     }
 
     pub fn register_leg(&mut self, name: &str, kickoff: i64) -> TxResult {
         let ledger = Pubkey::new_unique();
         let yes_mint = Pubkey::new_unique();
-        self.set_raw(ledger, DFLOW, ledger_bytes(&yes_mint, 0, 0));
+        let owner = self.ledger_program;
+        self.set_raw(ledger, owner, ledger_bytes(&yes_mint, 0, 0));
         let leg = Pubkey::find_program_address(&[LEG_SEED, ledger.as_ref()], &combo_amm::ID).0;
         let res = self.register_leg_raw(ledger, leg, yes_mint, name, kickoff);
         if res.is_ok() {

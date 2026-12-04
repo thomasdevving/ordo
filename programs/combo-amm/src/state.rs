@@ -402,3 +402,18 @@ mod tests {
         assert_eq!(hex, "067dc6a810183e9069f63c2020b692c122c8d58263ed7f5c0e531504dc3b6e06");
     }
 }
+
+/// Outcome tokens the vault holds as hedges, PDA ["hedge", cluster]. The
+/// liability vector already nets them out; this records what to redeem.
+#[account]
+#[derive(InitSpace)]
+pub struct HedgeBook {
+    pub cluster: Pubkey,
+    /// Tokens held per leg: YES side and NO side.
+    pub yes: [u64; MAX_LEGS],
+    pub no: [u64; MAX_LEGS],
+    /// USDC paid for hedges, and USDC they have paid back.
+    pub spent: u64,
+    pub redeemed: u64,
+    pub bump: u8,
+}

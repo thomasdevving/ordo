@@ -5,6 +5,8 @@ pub const VAULT_SEED: &[u8] = b"vault";
 pub const LP_SEED: &[u8] = b"lp";
 pub const POSITION_SEED: &[u8] = b"pos";
 pub const LIVE_SEED: &[u8] = b"live";
+pub const HEDGE_SEED: &[u8] = b"hedge";
+pub const HEDGE_TOKEN_SEED: &[u8] = b"hedge-tok";
 
 pub const MAX_LEGS: usize = 8;
 pub const MAX_STATES: usize = 1 << MAX_LEGS;

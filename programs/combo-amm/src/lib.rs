@@ -73,6 +73,16 @@ pub mod combo_amm {
         instructions::lifecycle::void_cluster(ctx)
     }
 
+    /// Keeper buys single-leg outcome tokens with vault cash; must improve the worst case.
+    pub fn hedge(ctx: Context<Hedge>, leg_index: u8, side: u8, usdc_in: u64, min_tokens: u64) -> Result<()> {
+        instructions::hedge::hedge(ctx, leg_index, side, usdc_in, min_tokens)
+    }
+
+    /// Anyone redeems a hedge after its leg settles.
+    pub fn redeem_hedge(ctx: Context<RedeemHedge>, leg_index: u8, side: u8) -> Result<()> {
+        instructions::hedge::redeem_hedge(ctx, leg_index, side)
+    }
+
     pub fn claim(ctx: Context<Claim>) -> Result<()> {
         instructions::payout::claim(ctx)
     }

@@ -15,7 +15,10 @@
 use anchor_lang::prelude::*;
 use anchor_lang::system_program::{create_account, CreateAccount};
 
+pub mod exchange;
 pub mod pyth;
+
+use exchange::*;
 
 declare_id!("6wGrPDQSWTPToFXg4fTUTqbbyoQM7J8cojmroqMFoZYk");
 
@@ -215,6 +218,32 @@ pub mod ledger_mirror {
         emit!(ResultFinalized { source, result, by_oracle: true });
         emit!(OracleSettled { source, price: price.price, expo: price.expo, publish_time: price.publish_time });
         Ok(())
+    }
+
+    // ---- devnet stand-in for DFlow outcome tokens (see exchange.rs) ----
+
+    pub fn open_exchange(ctx: Context<OpenExchange>, spread: u32, max_stale: u32) -> Result<()> {
+        exchange::open_exchange(ctx, spread, max_stale)
+    }
+
+    pub fn quote_exchange(ctx: Context<QuoteExchange>, yes_price: u32, spread: u32) -> Result<()> {
+        exchange::quote_exchange(ctx, yes_price, spread)
+    }
+
+    pub fn fund_exchange(ctx: Context<FundExchange>, amount: u64) -> Result<()> {
+        exchange::fund_exchange(ctx, amount)
+    }
+
+    pub fn withdraw_exchange(ctx: Context<WithdrawExchange>, amount: u64) -> Result<()> {
+        exchange::withdraw_exchange(ctx, amount)
+    }
+
+    pub fn buy_outcome(ctx: Context<BuyOutcome>, side: u8, usdc_in: u64, min_out: u64) -> Result<()> {
+        exchange::buy_outcome(ctx, side, usdc_in, min_out)
+    }
+
+    pub fn redeem_outcome(ctx: Context<RedeemOutcome>, side: u8, amount: u64) -> Result<()> {
+        exchange::redeem_outcome(ctx, side, amount)
     }
 }
 
@@ -454,4 +483,18 @@ pub enum MirrorError {
     OutsideWindow,
     #[msg("Price confidence interval is too wide to settle on")]
     LowConfidence,
+    #[msg("Quote price or spread out of range")]
+    BadQuote,
+    #[msg("Side must be 0 (NO) or 1 (YES), with that side's mint")]
+    BadSide,
+    #[msg("This market's ledger has settled; it no longer sells tokens")]
+    AlreadySettled,
+    #[msg("The ledger has not settled yet")]
+    NotSettled,
+    #[msg("The exchange's quote is too old")]
+    StaleQuote,
+    #[msg("Fewer tokens than the minimum asked for")]
+    Slippage,
+    #[msg("The reserve would not cover every outstanding token")]
+    Undercollateralised,
 }

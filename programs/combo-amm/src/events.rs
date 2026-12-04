@@ -105,3 +105,24 @@ pub struct LiveUpdated {
     pub live_fee_bps: u16,
     pub suspended: bool,
 }
+
+#[event]
+pub struct HedgePlaced {
+    pub cluster: Pubkey,
+    pub leg: u8,
+    pub side: u8,
+    pub usdc_in: u64,
+    pub tokens: u64,
+    /// Largest liability minus cash, before and after.
+    pub worst_before: i64,
+    pub worst_after: i64,
+}
+
+#[event]
+pub struct HedgeRedeemed {
+    pub cluster: Pubkey,
+    pub leg: u8,
+    pub side: u8,
+    pub tokens: u64,
+    pub paid: u64,
+}

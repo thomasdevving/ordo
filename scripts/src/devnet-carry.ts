@@ -18,7 +18,7 @@ import { associatedTokenAddress, fetchCluster, fetchConfig, fetchPositions, ix, 
 import { arg, connect, loadSigner, log, send, settleMirror } from "@predictorial/service-common";
 import { createPool, syntheticSource, type Ctx } from "../../services/lister/src/chain";
 import type { PoolPlan } from "../../services/lister/src/plan";
-import { loadWalletView, planBuy, planEdit, planRoll } from "../../app/src/chain/onchain";
+import { DEFAULT_SLIPPAGE_BPS, loadWalletView, planBuy, planEdit, planRoll } from "../../app/src/chain/onchain";
 
 interface State {
   run: string;
@@ -157,9 +157,13 @@ async function roll() {
   await record("roll: claim the win and bet it on pool B", "claim + trade (buy)", roll.instructions);
   const after = await usdc();
   check((await held(a, LEG1_YES)) === 0n, "the winning bet was claimed");
-  check((await held(b, NEXT)) - heldB === roll.quote!.shares, "the rolled bet is on pool B, as quoted");
-  check(after - before === position.shares - roll.quote!.total, `the wallet kept ${Number(after - before) / 1e6} USDC: the payout minus what went into the new bet`);
-  check(roll.quote!.total <= position.shares, "the rolled bet never costs more than the payout");
+  // The chain prices the buy a few seconds after the quote, so shares and cost move inside the slippage band.
+  const got = (await held(b, NEXT)) - heldB;
+  const band = (x: bigint) => (x * BigInt(DEFAULT_SLIPPAGE_BPS)) / 10_000n;
+  check(got > 0n && got >= roll.quote!.shares - band(roll.quote!.shares) && got <= roll.quote!.shares + band(roll.quote!.shares), `the rolled bet is on pool B: ${got} shares, quoted ${roll.quote!.shares}`);
+  const spent = position.shares - (after - before);
+  check(after >= before && spent <= roll.quote!.total + band(roll.quote!.total), `the wallet kept ${Number(after - before) / 1e6} USDC: the payout minus what went into the new bet`);
+  check(spent <= position.shares, "the rolled bet never costs more than the payout");
   log("carry-e2e", "done", { receipts: state.receipts.length, checks: state.checks.length });
 }
 
