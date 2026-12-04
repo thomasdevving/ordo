@@ -52,9 +52,12 @@ export const CATEGORIES = ["NBA", "NFL", "NHL", "Premier League", "Champions Lea
 export async function fetchMarkets(signal?: AbortSignal): Promise<Market[]> {
   const res = await fetch(`${INDEXER_URL}/markets`, { signal });
   if (!res.ok) throw new Error(`Markets are unavailable right now (HTTP ${res.status}).`);
-  const rows = (await res.json()) as RawMarket[];
+  const rows = ((await res.json()) as RawMarket[]).filter((r) => !isTestPool(r.name));
   return rows.map((r) => ({ ...r, cash: BigInt(r.cash), volume: BigInt(r.volume), trades: Number(r.trades) }));
 }
+
+/** Throwaway pools the devnet test scripts open; they stay reachable by address but off the board. */
+export const isTestPool = (name: string) => /^(RECEIPT|LIVETEST|E2E|LIFECYCLE)-\d+$/.test(name);
 
 export interface MarketsState {
   markets: Market[] | null;

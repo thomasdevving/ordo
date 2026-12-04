@@ -17,3 +17,13 @@ describe("betting days", () => {
     expect(dayStart(at(5, 7), 0)).toBe(at(5, 6));
   });
 });
+
+import { isTestPool } from "../src/data/markets";
+
+describe("test pools", () => {
+  it("keeps the devnet test scripts' pools off the board", () => {
+    expect(isTestPool("LIVETEST-1796395296")).toBe(true);
+    expect(isTestPool("RECEIPT-1796378359")).toBe(true);
+    expect(isTestPool("Philadelphia vs Atlanta")).toBe(false);
+  });
+});
