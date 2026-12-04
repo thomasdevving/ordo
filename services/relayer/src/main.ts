@@ -58,10 +58,19 @@ await every(
   "relayer",
   async () => {
     for (const s of sources) {
-      const source = address(s);
+      // One failing source must not hold up the others.
+      await syncSource(address(s)).catch((e) => log("relayer", "source failed", { source: s, error: String(e instanceof Error ? e.message : e).slice(0, 200) }));
+    }
+  },
+  flag("once"),
+);
+
+async function syncSource(source: Address) {
+  {
+    {
       const target = await mirrorLedgerAddress(source);
       let current = await fetchRaw(devnet.rpc, target);
-      if (current && current[LEDGER.settledFlagOffset] !== 0) continue; // settled mirrors are frozen
+      if (current && current[LEDGER.settledFlagOffset] !== 0) return; // settled mirrors are frozen
       const spec = await fetchRaw(devnet.rpc, await oracleAddress(source));
 
       const data = await fetchRaw(mainnet, source);
@@ -85,6 +94,5 @@ await every(
       }
       if (spec && current) await settleOracleLeg(source, spec);
     }
-  },
-  flag("once"),
-);
+  }
+}

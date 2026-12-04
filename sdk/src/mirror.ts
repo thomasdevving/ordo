@@ -174,7 +174,8 @@ export interface Proposal {
 }
 
 export function decodeProposal(data: Uint8Array): Proposal {
-  if (data.length < 8 + 81 || !eq(data.subarray(0, 8), ACCOUNT_DISC.Proposal)) throw new Error("not a Proposal account");
+  // source 32, proposer 32, result 1, proposed_at 8, bump 1
+  if (data.length < 8 + 74 || !eq(data.subarray(0, 8), ACCOUNT_DISC.Proposal)) throw new Error("not a Proposal account");
   const r = new Reader(data).at(8);
   return { source: r.address(), proposer: r.address(), result: String.fromCharCode(r.u8()) as Proposal["result"], proposedAt: r.i64() };
 }
@@ -190,7 +191,8 @@ export interface OracleSpec {
 }
 
 export function decodeOracleSpec(data: Uint8Array): OracleSpec {
-  if (data.length < 8 + 98 || !eq(data.subarray(0, 8), ACCOUNT_DISC.OracleSpec)) throw new Error("not an OracleSpec account");
+  // source 32, feed 32, kind 1, floor 8, cap 8, expo 4, settle_time 8, bump 1
+  if (data.length < 8 + 94 || !eq(data.subarray(0, 8), ACCOUNT_DISC.OracleSpec)) throw new Error("not an OracleSpec account");
   const r = new Reader(data).at(8);
   const source = r.address();
   const feedId = r.bytes(32);

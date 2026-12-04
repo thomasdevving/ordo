@@ -21,6 +21,7 @@ import {
   legPrices,
   marketProbs,
   OutcomeSet,
+  Writer,
   parseActionUrl,
   actionUrl,
   blinkUrl,
@@ -224,5 +225,17 @@ describe("emit_cpi events and the settlement mirror", () => {
     expect(out.accounts![3].address).toBe(await oracleAddress(source));
     const none = await mirror.registerOracle(relayer, source, { feedId, strikeType: "greater", floor: 9999n, expo: -2, settleTime: 1n });
     expect(none.data!.length).toBe(95);
+  });
+
+  it("decodes OracleSpec and Proposal accounts at their onchain size", async () => {
+    const idl = (await import("../src/idl/ledger_mirror.json")).default;
+    const disc = (n: string) => idl.accounts.find((a) => a.name === n)!.discriminator;
+    const source = "6KeRLn9DaHHacAxzy7VMwJeMMRhwQkKaSwf3aeXeYWMx" as Address;
+    const spec = new Writer().bytes(disc("OracleSpec")).address(source).bytes(new Uint8Array(32).fill(9)).u8(1).i64(6_000_000n).i64(6_499_999n).i32(-2).i64(1798779600n).u8(254).done();
+    expect(spec.length).toBe(8 + 94);
+    expect(mirror.decodeOracleSpec(spec)).toMatchObject({ source, strikeType: "between", floor: 6_000_000n, cap: 6_499_999n, expo: -2, settleTime: 1798779600n });
+    const prop = new Writer().bytes(disc("Proposal")).address(source).address(source).u8(78).i64(1_800_000_000n).u8(255).done();
+    expect(prop.length).toBe(8 + 74);
+    expect(mirror.decodeProposal(prop)).toMatchObject({ result: "N", proposedAt: 1_800_000_000n });
   });
 });
