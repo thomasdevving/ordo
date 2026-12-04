@@ -236,7 +236,7 @@
    further back on the right, one small and turned hard at the lower right, one far behind. */
 .s0 { --x: max(-31vw, -540px); --y: 118px; --r: -6deg; --ry: 22deg; --rx: 9deg; --z: 90px; --s: 1.04; --d: 34; --i: 0; z-index: 2; }
 .s1 { --x: min(37vw, 640px); --y: -200px; --r: 10deg; --ry: -28deg; --rx: -14deg; --z: -70px; --d: 20; --i: 1; }
-.s2 { --x: min(34vw, 590px); --y: 236px; --r: -5deg; --ry: -18deg; --rx: 9deg; --z: 0px; --s: 0.94; --d: 28; --i: 2; }
+.s2 { --x: min(27vw, 470px); --y: 196px; --r: 0deg; --ry: -24deg; --rx: 12deg; --z: -40px; --s: 0.92; --d: 28; --i: 2; }
 .s3 { --x: max(-35vw, -600px); --y: -280px; --r: 16deg; --ry: 36deg; --rx: -12deg; --z: -380px; --d: 8; --i: 3; z-index: -1; }
 .s4,
 .s5 {
