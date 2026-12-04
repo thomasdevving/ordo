@@ -134,9 +134,9 @@ export function Landing({ markets, error, now, onBetCombo }: Props) {
 export function LandingNav() {
   return (
     <header className="l-nav">
-      <a className="brand" href="#/" aria-label="Predictorial home">
+      <a className="brand" href="#/" aria-label="Ordo home">
         <Mark />
-        Predictorial
+        Ordo
       </a>
       <nav className="l-links" aria-label="Site">
         <a href={APP}>Games</a>
@@ -374,7 +374,7 @@ function Stand({ games, loading, onBet }: { games: Market[]; loading: boolean; o
             <span>priced as one bet.</span>
           </span>
         </h1>
-        <p className="stand-sub">Pick any mix of outcomes in one game. Predictorial prices the whole combo as one bet, and you play free with test USDC on Solana devnet.</p>
+        <p className="stand-sub">Pick any mix of outcomes in one game. Ordo prices the whole combo as one bet, and you play free with test USDC on Solana devnet.</p>
         <div className="stand-actions">
           <a className="btn light big" href={APP}>
             Open the app
@@ -533,7 +533,7 @@ function WhyOnePrice({ market, picks, joint }: { market: Market | null; picks: P
           <h3>Our fix</h3>
           <strong>One table for the whole game.</strong>
           <p>
-            Predictorial prices every way the game can end in one probability table and reads your exact combo off it. One vault backs every combo in the game, so none get
+            Ordo prices every way the game can end in one probability table and reads your exact combo off it. One vault backs every combo in the game, so none get
             refused, and the fee is shown before you sign.
           </p>
         </div>
@@ -553,7 +553,7 @@ export function Devnet() {
       <div>
         <h2 id="devnet-title">Free to play. Test USDC, not money.</h2>
         <p>
-          Predictorial is a beta on Solana devnet. Connect a Solana wallet set to devnet, claim 1,000 test USDC once a day from the app, and bet with it. Nothing you win or lose is
+          Ordo is a beta on Solana devnet. Connect a Solana wallet set to devnet, claim 1,000 test USDC once a day from the app, and bet with it. Nothing you win or lose is
           real money. No wallet yet? The practice game runs right in your browser.
         </p>
       </div>
@@ -574,7 +574,7 @@ const FAQ: [string, string][] = [
   ["What's a same-game combo?", "Two or more picks from the same game in one bet, like a team winning and the total going over. All of them have to land for it to pay."],
   [
     "Why isn't my combo price the single odds multiplied?",
-    "Picks in one game affect each other. Predictorial prices the exact combination from one probability table for the whole game, so a combo of related picks costs what it's actually worth.",
+    "Picks in one game affect each other. Ordo prices the exact combination from one probability table for the whole game, so a combo of related picks costs what it's actually worth.",
   ],
   [
     "Where do prices and results come from?",
@@ -621,7 +621,7 @@ export function LandingFoot() {
     <footer className="l-foot">
       <a className="brand" href="#/">
         <Mark />
-        Predictorial
+        Ordo
       </a>
       <nav aria-label="Footer">
         <a href={APP}>Games</a>

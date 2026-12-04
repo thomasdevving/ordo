@@ -50,7 +50,7 @@ const DEFS = `<defs>
 </defs>`;
 
 const LOGO = `<svg width="34" height="34" viewBox="${MARK_VIEWBOX}"><path fill="url(#mark)" d="${MARK_PATH}"/></svg>
-  <text x="48" y="26" font-size="24" font-weight="800" letter-spacing="0.5" fill="#f4f2ff">Predictorial</text>`;
+  <text x="48" y="26" font-size="24" font-weight="800" letter-spacing="0.5" fill="#f4f2ff">Ordo</text>`;
 
 function pickRows(picks: string[], top: number, width: number, max: number, chars: number): string {
   const shown = picks.slice(0, max);

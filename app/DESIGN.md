@@ -1,5 +1,5 @@
 ---
-name: Predictorial
+name: Ordo
 description: A night-indigo sportsbook for same-game combos, priced as one bet on Solana devnet.
 colors:
   ink-0: "#0d0b26"
@@ -170,13 +170,13 @@ components:
     padding: "16px"
 ---
 
-# Design System: Predictorial
+# Design System: Ordo
 
 ## Overview
 
 **Creative North Star: "The Night Game Ticket"**
 
-Predictorial looks like a sportsbook at kickoff under floodlights: a deep night-indigo ground, a cooler near-black rail for navigation and the bet slip, and violet that only lights up where the bettor acts or has chosen. The combo is the hero. The single most important object on any screen is a ticket: picks stacked as rows, one combined price in tall condensed numerals, one violet action. Everything else (match cards, pills, sidebar) is quiet indigo furniture that makes that price easy to read.
+Ordo looks like a sportsbook at kickoff under floodlights: a deep night-indigo ground, a cooler near-black rail for navigation and the bet slip, and violet that only lights up where the bettor acts or has chosen. The combo is the hero. The single most important object on any screen is a ticket: picks stacked as rows, one combined price in tall condensed numerals, one violet action. Everything else (match cards, pills, sidebar) is quiet indigo furniture that makes that price easy to read.
 
 Density is sportsbook density, not dashboard density: cards in an auto-fill grid, odds as a row of equal pills, generous 14-16px gaps, and no tables or charts on the betting path. Mechanism panels (heat map, solvency, LP, practice controls) survive from the older demo and are re-skinned with the same tokens, but they live behind How it works and Practice and never lead a betting surface.
 

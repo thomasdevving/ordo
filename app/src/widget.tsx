@@ -105,7 +105,7 @@ function Widget() {
         integrator={integrator}
         message={message}
       />
-      <div className="widget-foot muted small">Prices from the Predictorial combo AMM</div>
+      <div className="widget-foot muted small">Prices from the Ordo combo AMM</div>
     </div>
   );
 }

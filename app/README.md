@@ -1,4 +1,4 @@
-# Predictorial demo app
+# Ordo demo app
 
 Single-page demo of the combo AMM. It runs fully offline against a simulated cluster
 (Wolves vs Arsenal: Arsenal win, Over 2.5, Both teams score, Saka scores; 5,000 USDC of LP

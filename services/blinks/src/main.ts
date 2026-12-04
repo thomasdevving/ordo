@@ -62,7 +62,7 @@ async function info(address: string, c: Cluster): Promise<MarketInfo> {
     if (!tickers.has(leg)) tickers.set(leg, (await fetchLegByAddress(conn.rpc, leg))?.ticker ?? leg.slice(0, 6));
     legs.push(tickers.get(leg)!);
   }
-  return { name: "Combo", category: "Predictorial", legs };
+  return { name: "Combo", category: "Ordo", legs };
 }
 
 function send(res: ServerResponse, status: number, body: unknown, type = "application/json", extra: Record<string, string> = {}) {
@@ -91,17 +91,17 @@ function rendered(key: string, make: () => Buffer): Buffer {
 function sharePage(link: ComboLink, c: CardInput): string {
   const to = appComboUrl(app, link);
   const title = escapeXml(c.picks.join(" + "));
-  const desc = escapeXml(`${c.game} · ${c.odds ? c.odds.toFixed(2) + "×" : ""} on Predictorial. Same-game combos priced as one bet, on Solana devnet with test USDC.`);
+  const desc = escapeXml(`${c.game} · ${c.odds ? c.odds.toFixed(2) + "×" : ""} on Ordo. Same-game combos priced as one bet, on Solana devnet with test USDC.`);
   const og = comboCardUrl(base, link, "og");
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${title} · Predictorial</title>
+<title>${title} · Ordo</title>
 <meta name="description" content="${desc}">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="Predictorial">
+<meta property="og:site_name" content="Ordo">
 <meta property="og:title" content="${title}">
 <meta property="og:description" content="${desc}">
 <meta property="og:image" content="${escapeXml(og)}">
@@ -115,7 +115,7 @@ function sharePage(link: ComboLink, c: CardInput): string {
 <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0d0b26;color:#f4f2ff;font:600 16px/1.5 system-ui,sans-serif}a{color:#a586ff}</style>
 </head>
 <body>
-<p>Opening the combo in Predictorial… <a href="${escapeXml(to)}">Continue</a></p>
+<p>Opening the combo in Ordo… <a href="${escapeXml(to)}">Continue</a></p>
 <script>location.replace(${JSON.stringify(to)})</script>
 </body>
 </html>`;

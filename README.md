@@ -1,16 +1,71 @@
-# Predictorial
+# Ordo
+
+**Same-game combos on Solana, priced as one bet and open during the game.**
 
 [![CI](https://github.com/thomasdevving/predictorial-amm/actions/workflows/ci.yml/badge.svg)](https://github.com/thomasdevving/predictorial-amm/actions/workflows/ci.yml)
-· [Devnet receipts](docs/devnet-receipts.md): one explorer link per instruction
 
-An onchain AMM on Solana that prices every combination of up to eight related
-Kalshi yes/no markets from one probability table, backed by one USDC vault per
-cluster and settled straight from DFlow's market ledgers.
+| | |
+| --- | --- |
+| Try it (devnet, free test USDC) | https://predictorial-amm.vercel.app |
+| Program (devnet) | [`3mM5F89kY5tUsziz8gDmAro3JVPH6e1UA1xSdkxMBpPD`](https://explorer.solana.com/address/3mM5F89kY5tUsziz8gDmAro3JVPH6e1UA1xSdkxMBpPD?cluster=devnet) |
+| Every instruction on devnet | [docs/devnet-receipts.md](docs/devnet-receipts.md) |
+| Beta stats, live | https://indexer-production-f71773af.up.railway.app/stats |
+| Pitch | [docs/pitch.md](docs/pitch.md) |
 
-A parlay on "Arsenal win and over 2.5 goals" is priced as the joint
-probability of that outcome, not as the product of two prices, and the vault
-only has to hold enough to pay the worst single outcome instead of backing
-every bet on its own.
+## The problem
+
+Fans love combos: "Celtics win and the game goes over 220". Sportsbooks love
+them more. In the six US states that report it, parlays held 18.6% of what was
+bet on them in 2025, against about 10% for sports betting overall
+([InGame](https://www.ingame.com/?p=40653),
+[Legal Sports Report](https://www.legalsportsreport.com/263300/)). The book
+prices how the picks depend on each other behind closed doors and keeps the
+difference.
+
+Prediction markets have noticed. Kalshi's Combos did over $100 million in
+their first week of full launch in December 2025
+([Covers](https://www.covers.com/industry/kalshi-combo-event-contracts-raises-prediction-market-stakes-december-16-2025)).
+Onchain there is nothing like it: no pool you can bet a same-game combo
+against, see the price logic of, or provide liquidity to.
+
+## What Ordo does
+
+Pick any mix of outcomes in one game. Ordo prices that exact combination from
+one probability table for the whole game, anchored to Kalshi's own lines, so
+related picks cost what they are worth instead of the two prices multiplied.
+One USDC vault backs every combo in the game and only has to hold enough for
+the worst single outcome. Bets stay open after kickoff: a keeper re-fits the
+table to Kalshi's live prices every few seconds and pauses betting while a
+price jumps. Pools open themselves from Kalshi's schedule and settle from
+Kalshi results, read onchain.
+
+- Joint pricing beats multiplying leg prices: Brier 0.1353 vs 0.1402, calibration error 0.004 vs 0.027.
+- One vault needs 4.8x less capital than backing every bet on its own.
+- 0 solvency breaks in 25,000 onchain fuzz steps and 360,000 model actions.
+- LPs made +1.0% of their deposit per match in the back-test.
+
+## How it gets used
+
+1. **Bettors find it through shared slips.** Every combo can be shared as a
+   Solana Blink: anyone who sees it on X or in a group chat can place the same
+   bet from the post. A widget (`app/widget.html`) puts a game's combos on any
+   sports site, and the indexer counts each integrator's volume.
+2. **No market making needed.** The lister opens a pool for every upcoming NBA,
+   NFL, NHL, Premier League and Champions League game on Kalshi, and the keeper
+   keeps it priced. Nobody has to create markets or quote combos by hand.
+3. **LPs earn the spread with a bounded risk.** The vault's worst case is
+   capped on every trade, and prices follow Kalshi, so LPs aren't the ones
+   getting picked off.
+4. **To mainnet:** settle game pools straight from DFlow's mainnet ledgers (the
+   NFL title race already does), an audit, real USDC, and launch where
+   event-contract combos are allowed.
+
+## Beta and feedback
+
+The devnet beta is open to anyone with a Solana wallet: claim 1,000 test USDC
+a day in the app and bet on real games. Feedback goes through the link in the
+app's footer, which opens a [short form](https://github.com/thomasdevving/predictorial-amm/issues/new?template=beta-feedback.yml)
+on this repo.
 
 ## How it works
 
@@ -29,7 +84,11 @@ every bet on its own.
 - Guards on every trade: slippage limit, size ≤ 0.25 b, exposure ≤ 35% of
   vault cash on any state, $1 minimum, and the vault must always cover the
   worst valid state.
-- At kickoff the cluster closes. Anyone can then call `resolve_cluster`,
+- In play: when the keeper turns a cluster live (`set_live`), trading runs
+  past kickoff until the live window ends. Every in-play trade needs a price
+  the keeper stamped in the last 20 seconds and betting not paused, and pays
+  an extra live fee.
+- At kickoff, or at the end of the live window, the cluster closes. Anyone can then call `resolve_cluster`,
   which reads each leg's DFlow ledger (result byte `Y`/`N` at offset 561,
   settled flag at 563) and settles on the realized state, or voids and refunds
   if a ledger is scalar, unreadable, impossible, or still open 14 days later.
@@ -128,7 +187,7 @@ devnet. Each service's flags are documented at the top of its `src/main.ts`.
 
 | What | Where |
 | --- | --- |
-| Web app (Vercel) | https://predictorial-amm.vercel.app (Live tab → Load clusters) |
+| Web app (Vercel) | https://predictorial-amm.vercel.app |
 | combo-amm program | `3mM5F89kY5tUsziz8gDmAro3JVPH6e1UA1xSdkxMBpPD` |
 | ledger-mirror program | `6wGrPDQSWTPToFXg4fTUTqbbyoQM7J8cojmroqMFoZYk` |
 | Beta USDC mint | `6w9qAX6stRSris9znvsyfSsCxM6iWvtzcCyZqgiiyckU` |

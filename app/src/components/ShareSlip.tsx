@@ -34,7 +34,7 @@ export function ShareSlip({ cluster, set, stake, label, odds }: Props) {
   };
   const url = sharePageUrl(BLINKS_URL, link);
   const card = comboCardUrl(BLINKS_URL, link);
-  const text = `${label} at ${odds} on Predictorial. Bet it straight from this Blink (Solana devnet, test USDC):`;
+  const text = `${label} at ${odds} on Ordo. Bet it straight from this Blink (Solana devnet, test USDC):`;
 
   const copy = async () => {
     try {
@@ -72,7 +72,7 @@ export function ShareSlip({ cluster, set, stake, label, odds }: Props) {
               Post
             </a>
             {native && (
-              <button type="button" className="btn ghost icon-only" aria-label="More ways to share" onClick={() => void navigator.share({ title: "Predictorial combo", text, url }).catch(() => {})}>
+              <button type="button" className="btn ghost icon-only" aria-label="More ways to share" onClick={() => void navigator.share({ title: "Ordo combo", text, url }).catch(() => {})}>
                 <IconShare3 size={18} aria-hidden />
               </button>
             )}

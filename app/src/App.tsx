@@ -255,8 +255,12 @@ export function App() {
             />
           )}
           <footer className="foot">
-            Predictorial devnet beta. Bets use free test USDC on Solana devnet, never real money. Prices are anchored to Kalshi; game results come from Kalshi and
-            the NFL title race settles from DFlow's onchain ledgers.
+            Ordo devnet beta. Bets use free test USDC on Solana devnet, never real money. Prices are anchored to Kalshi; game results come from Kalshi and
+            the NFL title race settles from DFlow's onchain ledgers.{" "}
+            <a href="https://github.com/thomasdevving/predictorial-amm/issues/new?template=beta-feedback.yml" target="_blank" rel="noreferrer">
+              Tell us how it went
+            </a>
+            .
           </footer>
         </main>
       </div>
@@ -374,7 +378,7 @@ function Sidebar({ route, counts, open, onClose }: { route: Route; counts: { by:
         <div className="side-head">
           <a className="brand" href="#/">
             <Mark />
-            Predictorial
+            Ordo
           </a>
           <button type="button" className="icon-btn side-close" onClick={onClose} aria-label="Close menu">
             <IconX size={20} />
@@ -419,7 +423,7 @@ function TopBar({ query, onQuery, onMenu, route }: { query: string; onQuery: (q:
       <button type="button" className="icon-btn menu-btn" onClick={onMenu} aria-label="Open menu">
         <IconMenu2 size={22} />
       </button>
-      <a className="brand top-brand" href="#/" aria-label="Predictorial home">
+      <a className="brand top-brand" href="#/" aria-label="Ordo home">
         <Mark />
       </a>
       <label className="search">

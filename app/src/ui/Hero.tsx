@@ -48,7 +48,7 @@ export function Hero({ market, now, onBet, balanceCta }: Props) {
           priced as one bet.
         </h1>
         <p>
-          Pick any mix of outcomes in a game. Predictorial prices the whole combo from one probability table built on Kalshi's lines, and one vault pays it out.
+          Pick any mix of outcomes in a game. Ordo prices the whole combo from one probability table built on Kalshi's lines, and one vault pays it out.
         </p>
         <div className="hero-actions">
           {balanceCta}

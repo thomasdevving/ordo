@@ -1,0 +1,28 @@
+name: Beta feedback
+description: Tell us how a bet on the devnet beta went
+title: "Feedback: "
+labels: [feedback]
+body:
+  - type: textarea
+    id: tried
+    attributes:
+      label: What did you try?
+      description: The game and the combo you built, or the page you were on.
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: dropdown
+    id: again
+    attributes:
+      label: Would you place a combo like this with real money?
+      options: ["Yes", "Maybe", "No"]
+  - type: input
+    id: wallet
+    attributes:
+      label: Wallet (optional)
+      description: Only if you want us to look up your bet. Devnet only.
