@@ -53,6 +53,10 @@ pub mod combo_amm {
         instructions::cluster::update_base(ctx, offset, values)
     }
 
+    pub fn set_live(ctx: Context<SetLive>, args: SetLiveArgs) -> Result<()> {
+        instructions::live::set_live(ctx, args)
+    }
+
     pub fn trade(ctx: Context<Trade>, args: TradeArgs) -> Result<()> {
         instructions::trade::trade(ctx, args)
     }

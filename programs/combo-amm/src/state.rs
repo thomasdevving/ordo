@@ -175,7 +175,9 @@ pub struct Cluster {
     pub bump: u8,
     pub vault_bump: u8,
     pub void_reason: u8,
-    pub _padding: [u8; 1],
+    /// 1 once the keeper has turned on in-play trading; from then on every
+    /// trade, base update, close and resolve must pass the LiveMarket account.
+    pub live: u8,
 }
 
 impl Cluster {
@@ -266,8 +268,69 @@ impl Cluster {
         Ok(())
     }
 
+    /// When trading stops: close_time, or the end of the in-play window.
+    pub fn trading_end(&self, live: Option<&LiveMarket>) -> i64 {
+        match live {
+            Some(l) if self.live == 1 => self.close_time.max(l.live_until),
+            _ => self.close_time,
+        }
+    }
+
     pub fn signer_seeds(&self) -> ([u8; 8], [u8; 1]) {
         (self.id.to_le_bytes(), [self.bump])
+    }
+}
+
+/// In-play state for one cluster, PDA ["live", cluster]. Kept apart from the
+/// zero-copy cluster so its layout stays fixed.
+#[account]
+#[derive(InitSpace)]
+pub struct LiveMarket {
+    pub cluster: Pubkey,
+    /// Trading may continue past close_time until this time.
+    pub live_until: i64,
+    /// When the keeper last posted a price.
+    pub fresh_at: i64,
+    /// In-play trades fail once the last price is older than this.
+    pub max_stale: u32,
+    /// Added to the base fee for in-play trades.
+    pub live_fee_bps: u16,
+    /// Set by the keeper while the price jumps; blocks all trading.
+    pub suspended: bool,
+    pub bump: u8,
+}
+
+impl LiveMarket {
+    /// Read the live account passed in remaining accounts. It must belong to
+    /// this program, carry the LiveMarket discriminator and name `cluster`;
+    /// only set_live creates such accounts, at the cluster's PDA.
+    pub fn load(info: &AccountInfo, cluster: &Pubkey) -> Result<LiveMarket> {
+        require_keys_eq!(*info.owner, crate::ID, AmmError::LiveAccountMissing);
+        let data = info.try_borrow_data()?;
+        let live = LiveMarket::try_deserialize(&mut &data[..]).map_err(|_| AmmError::LiveAccountMissing)?;
+        require_keys_eq!(live.cluster, *cluster, AmmError::LiveAccountMissing);
+        Ok(live)
+    }
+
+    /// The live account for a cluster with the live flag set, or None when the
+    /// cluster never went live.
+    pub fn for_cluster(c: &Cluster, accounts: &[AccountInfo], cluster: &Pubkey) -> Result<Option<LiveMarket>> {
+        if c.live == 0 {
+            return Ok(None);
+        }
+        let info = accounts.first().ok_or(AmmError::LiveAccountMissing)?;
+        Ok(Some(LiveMarket::load(info, cluster)?))
+    }
+
+    pub fn store(&self, info: &AccountInfo) -> Result<()> {
+        require!(info.is_writable, AmmError::LiveAccountMissing);
+        let mut data = info.try_borrow_mut_data()?;
+        self.try_serialize(&mut &mut data[..])
+    }
+
+    /// Whether the keeper's price is recent enough to trade on.
+    pub fn is_fresh(&self, now: i64) -> bool {
+        now.saturating_sub(self.fresh_at) <= self.max_stale as i64
     }
 }
 
@@ -328,6 +391,7 @@ mod tests {
         assert_eq!(offset_of!(Cluster, realized_state), 6720);
         assert_eq!(offset_of!(Cluster, num_legs), 6722);
         assert_eq!(offset_of!(Cluster, void_reason), 6726);
+        assert_eq!(offset_of!(Cluster, live), 6727);
     }
 
     /// Same vector is checked in the TypeScript SDK.

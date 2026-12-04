@@ -5,8 +5,8 @@ use crate::ledger::{self, LegOutcome};
 use crate::state::*;
 use anchor_lang::prelude::*;
 
-fn trading_over(c: &Cluster, now: i64) -> bool {
-    c.status == status::CLOSED || (c.status == status::OPEN && now >= c.close_time)
+fn trading_over(c: &Cluster, live: Option<&LiveMarket>, now: i64) -> bool {
+    c.status == status::CLOSED || (c.status == status::OPEN && now >= c.trading_end(live))
 }
 
 fn apply_void(c: &mut Cluster, reason: u8, now: i64) -> (u64, u64) {
@@ -29,12 +29,16 @@ fn apply_void(c: &mut Cluster, reason: u8, now: i64) -> (u64, u64) {
 pub struct CloseCluster<'info> {
     #[account(mut)]
     pub cluster: AccountLoader<'info, Cluster>,
+    // remaining_accounts: [live] when the cluster went live.
 }
 
 pub fn close_cluster(ctx: Context<CloseCluster>) -> Result<()> {
+    let key = ctx.accounts.cluster.key();
     let mut c = ctx.accounts.cluster.load_mut()?;
     require!(c.status == status::OPEN, AmmError::WrongStatus);
-    require!(Clock::get()?.unix_timestamp >= c.close_time, AmmError::TooEarly);
+    // A live cluster stays open until its in-play window ends.
+    let live = LiveMarket::for_cluster(&c, ctx.remaining_accounts, &key)?;
+    require!(Clock::get()?.unix_timestamp >= c.trading_end(live.as_ref()), AmmError::TooEarly);
     c.status = status::CLOSED;
     emit_cpi!(ClusterClosed { cluster: ctx.accounts.cluster.key() });
     Ok(())
@@ -51,7 +55,8 @@ pub struct ResolveCluster<'info> {
     pub config: Account<'info, Config>,
     #[account(mut)]
     pub cluster: AccountLoader<'info, Cluster>,
-    // remaining_accounts: [leg_0, ledger_0, leg_1, ledger_1, ...] in leg order.
+    // remaining_accounts: [leg_0, ledger_0, leg_1, ledger_1, ...] in leg order,
+    // then the live account when the cluster went live.
 }
 
 enum Verdict {
@@ -62,11 +67,14 @@ enum Verdict {
 pub fn resolve_cluster<'info>(ctx: Context<'info, ResolveCluster<'info>>) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let ledger_program = ctx.accounts.config.ledger_program;
+    let key = ctx.accounts.cluster.key();
     let mut c = ctx.accounts.cluster.load_mut()?;
-    require!(trading_over(&c, now), AmmError::WrongStatus);
     let k = c.num_legs as usize;
     let accs = ctx.remaining_accounts;
-    require!(accs.len() == 2 * k, AmmError::LegMismatch);
+    let extra = c.live as usize;
+    require!(accs.len() == 2 * k + extra, if extra == 1 && accs.len() == 2 * k { AmmError::LiveAccountMissing } else { AmmError::LegMismatch });
+    let live = LiveMarket::for_cluster(&c, &accs[2 * k..], &key)?;
+    require!(trading_over(&c, live.as_ref(), now), AmmError::WrongStatus);
 
     let mut state = 0usize;
     let mut pending = false;
@@ -107,7 +115,6 @@ pub fn resolve_cluster<'info>(ctx: Context<'info, ResolveCluster<'info>>) -> Res
         Verdict::Settle(state)
     };
 
-    let key = ctx.accounts.cluster.key();
     match verdict {
         Verdict::Settle(w) => {
             let reserved = c.liability[w].max(0) as u64;

@@ -237,7 +237,15 @@ pub fn update_base(ctx: Context<UpdateBase>, offset: u16, values: Vec<u64>) -> R
         }
         status::OPEN => {
             require_keys_eq!(signer, c.keeper, AmmError::Unauthorized);
-            require!(Clock::get()?.unix_timestamp < c.close_time, AmmError::TradingClosed);
+            let now = Clock::get()?.unix_timestamp;
+            let key = ctx.accounts.cluster.key();
+            let live = LiveMarket::for_cluster(&c, ctx.remaining_accounts, &key)?;
+            require!(now < c.trading_end(live.as_ref()), AmmError::TradingClosed);
+            // A posted price is a fresh price.
+            if let Some(mut l) = live {
+                l.fresh_at = now;
+                l.store(&ctx.remaining_accounts[0])?;
+            }
             let r = c.max_base_move_bps as u128;
             for (i, &new) in values.iter().enumerate() {
                 let old = c.base[start + i] as u128;

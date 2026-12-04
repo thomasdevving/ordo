@@ -99,7 +99,14 @@ pub fn trade(ctx: Context<Trade>, args: TradeArgs) -> Result<()> {
 
     let mut c = ctx.accounts.cluster.load_mut()?;
     require!(c.status == status::OPEN, AmmError::WrongStatus);
-    require!(now < c.close_time, AmmError::TradingClosed);
+    let live = LiveMarket::for_cluster(&c, ctx.remaining_accounts, &cluster_key)?;
+    // In play: past close_time, inside the live window, on a recent price.
+    let in_play = now >= c.close_time;
+    require!(now < c.trading_end(live.as_ref()), AmmError::TradingClosed);
+    if let Some(l) = &live {
+        require!(!l.suspended, AmmError::LiveSuspended);
+        require!(!in_play || l.is_fresh(now), AmmError::PriceStale);
+    }
     let n = c.num_states();
     let valid = c.valid_set();
     require!(
@@ -108,7 +115,11 @@ pub fn trade(ctx: Context<Trade>, args: TradeArgs) -> Result<()> {
     );
 
     let b = c.liquidity(now);
-    let sched = c.params().fees();
+    let mut sched = c.params().fees();
+    if let (true, Some(l)) = (in_play, &live) {
+        sched.base_fee_bps = sched.base_fee_bps.saturating_add(l.live_fee_bps).min(10_000);
+        sched.fee_cap_bps = sched.fee_cap_bps.saturating_add(l.live_fee_bps).min(10_000);
+    }
     let max_x = (b as u128 * c.max_trade_b_bps as u128 / 10_000) as i64;
     let cash = c.cash;
     let exposure_cap = (cash as u128 * c.exposure_limit_bps as u128 / 10_000) as u64;

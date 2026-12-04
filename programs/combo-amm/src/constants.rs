@@ -4,6 +4,7 @@ pub const CLUSTER_SEED: &[u8] = b"cluster";
 pub const VAULT_SEED: &[u8] = b"vault";
 pub const LP_SEED: &[u8] = b"lp";
 pub const POSITION_SEED: &[u8] = b"pos";
+pub const LIVE_SEED: &[u8] = b"live";
 
 pub const MAX_LEGS: usize = 8;
 pub const MAX_STATES: usize = 1 << MAX_LEGS;
@@ -16,3 +17,13 @@ pub const MAX_BASE_CHUNK: usize = 64;
 
 /// Base must sum to 2^63 within this many parts per million when trading opens.
 pub const PRIOR_SUM_TOLERANCE_PPM: u128 = 1;
+
+/// In-play trading may run at most this long past close_time.
+pub const MAX_LIVE_SECONDS: i64 = 6 * 60 * 60;
+
+/// Highest extra fee for in-play trades.
+pub const MAX_LIVE_FEE_BPS: u16 = 1000;
+
+/// Bounds for how old the keeper's last price may be before in-play trading pauses.
+pub const MIN_STALE_SECONDS: u32 = 5;
+pub const MAX_STALE_SECONDS: u32 = 120;

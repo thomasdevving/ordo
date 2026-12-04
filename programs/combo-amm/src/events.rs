@@ -95,3 +95,13 @@ pub struct AdminChanged {
     pub old_admin: Pubkey,
     pub new_admin: Pubkey,
 }
+
+#[event]
+pub struct LiveUpdated {
+    pub cluster: Pubkey,
+    pub live_until: i64,
+    pub fresh_at: i64,
+    pub max_stale: u32,
+    pub live_fee_bps: u16,
+    pub suspended: bool,
+}

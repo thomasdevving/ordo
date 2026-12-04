@@ -5,9 +5,9 @@ use anchor_lang::prelude::Pubkey;
 use anchor_lang::solana_program::instruction::{AccountMeta, Instruction};
 use anchor_lang::{system_program, AccountDeserialize, InstructionData, ToAccountMetas};
 use combo_amm::constants::*;
-use combo_amm::instructions::{CreateClusterArgs, InitConfigArgs, RegisterLegArgs, Side, TradeArgs};
+use combo_amm::instructions::{CreateClusterArgs, InitConfigArgs, RegisterLegArgs, SetLiveArgs, Side, TradeArgs};
 use combo_amm::ledger;
-use combo_amm::state::{outcome_hash, Cluster, ClusterParams, Config, LpPosition, Position};
+use combo_amm::state::{outcome_hash, Cluster, ClusterParams, Config, LiveMarket, LpPosition, Position};
 use litesvm::types::{FailedTransactionMetadata, TransactionMetadata};
 use litesvm::LiteSVM;
 use solana_keypair::Keypair;
@@ -36,6 +36,9 @@ pub struct Env {
     pub treasury: Pubkey,
     pub config: Pubkey,
     pub legs: Vec<LegFixture>,
+    /// Append the live account to trade, update_base, close and resolve when
+    /// the cluster is live, as the SDK does. Tests turn this off to leave it out.
+    pub auto_live: bool,
 }
 
 pub type TxResult = Result<TransactionMetadata, FailedTransactionMetadata>;
@@ -81,7 +84,7 @@ impl Env {
         svm.set_account(pd, acc).unwrap();
 
         let mint = Pubkey::new_unique();
-        let mut env = Env { svm, admin, mint, treasury: Pubkey::default(), config: Pubkey::default(), legs: vec![] };
+        let mut env = Env { svm, admin, mint, treasury: Pubkey::default(), config: Pubkey::default(), legs: vec![], auto_live: true };
         env.create_mint(mint);
         let treasury_owner = Pubkey::new_unique();
         env.treasury = env.token_account(&treasury_owner, 0);
@@ -273,6 +276,10 @@ pub fn cluster_address(creator: &Pubkey, id: u64) -> Pubkey {
     Pubkey::find_program_address(&[CLUSTER_SEED, creator.as_ref(), &id.to_le_bytes()], &combo_amm::ID).0
 }
 
+pub fn live_address(cluster: &Pubkey) -> Pubkey {
+    Pubkey::find_program_address(&[LIVE_SEED, cluster.as_ref()], &combo_amm::ID).0
+}
+
 pub fn vault_address(cluster: &Pubkey) -> Pubkey {
     Pubkey::find_program_address(&[VAULT_SEED, cluster.as_ref()], &combo_amm::ID).0
 }
@@ -370,11 +377,51 @@ impl Env {
     pub fn update_base(&mut self, cluster: &Pubkey, authority: &Keypair, offset: u16, values: Vec<u64>) -> TxResult {
         let ix = Instruction {
             program_id: combo_amm::ID,
-            accounts: combo_amm::accounts::UpdateBase { event_authority: event_authority(), program: combo_amm::ID, authority: authority.pubkey(), cluster: *cluster }
-                .to_account_metas(None),
+            accounts: [
+                combo_amm::accounts::UpdateBase { event_authority: event_authority(), program: combo_amm::ID, authority: authority.pubkey(), cluster: *cluster }
+                    .to_account_metas(None),
+                self.live_meta(cluster, true),
+            ]
+            .concat(),
             data: combo_amm::instruction::UpdateBase { offset, values }.data(),
         };
         self.send(&[ix], &[authority])
+    }
+
+    /// The live account meta when the cluster has gone live (and auto_live is on).
+    pub fn live_meta(&self, cluster: &Pubkey, writable: bool) -> Vec<AccountMeta> {
+        let live = self.auto_live && self.svm.get_account(cluster).is_some_and(|a| a.data.len() > 8) && self.cluster(cluster).live == 1;
+        match (live, writable) {
+            (false, _) => vec![],
+            (true, true) => vec![AccountMeta::new(live_address(cluster), false)],
+            (true, false) => vec![AccountMeta::new_readonly(live_address(cluster), false)],
+        }
+    }
+
+    pub fn set_live_as(&mut self, cluster: &ClusterHandle, signer: &Keypair, args: SetLiveArgs) -> TxResult {
+        let ix = Instruction {
+            program_id: combo_amm::ID,
+            accounts: combo_amm::accounts::SetLive {
+                event_authority: event_authority(),
+                program: combo_amm::ID,
+                keeper: signer.pubkey(),
+                cluster: cluster.key,
+                live: live_address(&cluster.key),
+                system_program: system_program::ID,
+            }
+            .to_account_metas(None),
+            data: combo_amm::instruction::SetLive { args }.data(),
+        };
+        self.send(&[ix], &[signer])
+    }
+
+    pub fn set_live(&mut self, cluster: &ClusterHandle, args: SetLiveArgs) -> TxResult {
+        let keeper = cluster.keeper.insecure_clone();
+        self.set_live_as(cluster, &keeper, args)
+    }
+
+    pub fn live(&self, cluster: &ClusterHandle) -> LiveMarket {
+        self.read(&live_address(&cluster.key))
     }
 
     pub fn deposit(&mut self, cluster: &ClusterHandle, owner: &Keypair, owner_token: &Pubkey, amount: u64) -> TxResult {
@@ -435,7 +482,10 @@ impl Env {
                 token_program: TOKEN_PROGRAM,
                 system_program: system_program::ID,
             }
-            .to_account_metas(None),
+            .to_account_metas(None)
+            .into_iter()
+            .chain(self.live_meta(&cluster.key, false))
+            .collect(),
             data: combo_amm::instruction::Trade {
                 args: TradeArgs { outcome_set: set.0, set_hash: outcome_hash(&set.0), side, by_amount, quantity, limit },
             }
@@ -457,7 +507,11 @@ impl Env {
         self.svm.airdrop(&payer.pubkey(), 1_000_000_000).unwrap();
         let ix = Instruction {
             program_id: combo_amm::ID,
-            accounts: combo_amm::accounts::CloseCluster { event_authority: event_authority(), program: combo_amm::ID, cluster: cluster.key }.to_account_metas(None),
+            accounts: [
+                combo_amm::accounts::CloseCluster { event_authority: event_authority(), program: combo_amm::ID, cluster: cluster.key }.to_account_metas(None),
+                self.live_meta(&cluster.key, false),
+            ]
+            .concat(),
             data: combo_amm::instruction::CloseCluster {}.data(),
         };
         self.send(&[ix], &[&payer])
@@ -470,6 +524,7 @@ impl Env {
             accounts.push(AccountMeta::new_readonly(self.legs[l].leg, false));
             accounts.push(AccountMeta::new_readonly(self.legs[l].ledger, false));
         }
+        accounts.extend(self.live_meta(&cluster.key, false));
         self.resolve_with(cluster, accounts)
     }
 

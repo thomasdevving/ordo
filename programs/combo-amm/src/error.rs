@@ -50,6 +50,14 @@ pub enum AmmError {
     BadTokenAccount,
     #[msg("Vault has no liquidity")]
     NoLiquidity,
+    #[msg("In-play trading is paused while the price catches up")]
+    LiveSuspended,
+    #[msg("In-play price is out of date")]
+    PriceStale,
+    #[msg("Live cluster needs its live account")]
+    LiveAccountMissing,
+    #[msg("In-play window is out of range")]
+    LiveWindowInvalid,
 }
 
 impl From<amm_math::MathError> for AmmError {
