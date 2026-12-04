@@ -217,7 +217,7 @@
     rotate 0.5s var(--ease),
     scale 0.5s var(--ease),
     transform 0.9s var(--ease);
-  animation: deal 1.25s calc(0.15s + var(--i) * 0.08s) var(--ease) backwards;
+  animation: deal 1.1s calc(0.35s + var(--i) * 0.12s) var(--ease) backwards;
 }
 
 /* Picked up: it turns to face you and comes forward. */
@@ -248,13 +248,12 @@
   filter: drop-shadow(0 24px 24px rgb(5 3 30 / 0.6)) brightness(0.72) blur(0.6px);
 }
 
-/* Dealt from deep behind the headline out to their places. */
+/* Each slip settles onto its own spot out of the dark: same transform functions at both ends,
+   so the browser interpolates the angles instead of shearing a matrix. */
 @keyframes deal {
   from {
-    translate: -50% -50%;
-    rotate: 0deg;
-    scale: 0.5;
-    transform: translate3d(0, 0, -600px) rotateY(0deg);
+    opacity: 0;
+    transform: translate3d(0, -40px, -240px) rotateY(var(--ry)) rotateX(calc(var(--rx) + 28deg));
   }
 }
 
@@ -499,9 +498,8 @@
 
 @keyframes deal-up {
   from {
-    translate: -50% 120px;
-    rotate: 0deg;
-    transform: rotateX(50deg);
+    opacity: 0;
+    transform: rotateY(var(--ry)) rotateX(calc(var(--rx) + 36deg));
   }
 }
 
