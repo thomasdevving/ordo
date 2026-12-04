@@ -16,6 +16,7 @@ import {
   type Rpc,
 } from "@predictorial/sdk";
 import { liveView, marketsSource } from "./markets";
+import { bettorRecord, Social, SocialError } from "./social";
 import type { PositionBook, Store } from "./store";
 
 /** How old the served market list may get before a rebuild starts. */
@@ -61,7 +62,36 @@ export function markPosition(c: Cluster, p: PositionBook, now: number, live: Liv
   return q.ok ? q.total : 0n;
 }
 
-export function serve(port: number, rpc: Rpc, store: Store) {
+/** Requests a client may POST per minute. */
+const POSTS_PER_MINUTE = 20;
+
+async function readJson(req: IncomingMessage, limit = 4096): Promise<Record<string, unknown>> {
+  let size = 0;
+  const chunks: Buffer[] = [];
+  for await (const chunk of req) {
+    size += (chunk as Buffer).length;
+    if (size > limit) throw new SocialError("Request too large.", 413);
+    chunks.push(chunk as Buffer);
+  }
+  try {
+    const v = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    if (v && typeof v === "object" && !Array.isArray(v)) return v as Record<string, unknown>;
+  } catch {
+    /* fall through */
+  }
+  throw new SocialError("Send a JSON object.");
+}
+
+const str = (v: unknown, what: string) => {
+  if (typeof v !== "string" || !v) throw new SocialError(`Missing ${what}.`);
+  return v;
+};
+const int = (v: unknown, what: string) => {
+  if (typeof v !== "number" || !Number.isInteger(v)) throw new SocialError(`Missing ${what}.`);
+  return v;
+};
+
+export function serve(port: number, rpc: Rpc, store: Store, social: Social = new Social()) {
   const cache = new Map<string, { at: number; c: Cluster; live: LiveMarket | null }>();
   async function load(a: string): Promise<{ c: Cluster; live: LiveMarket | null } | null> {
     const hit = cache.get(a);
@@ -95,6 +125,21 @@ export function serve(port: number, rpc: Rpc, store: Store) {
   const warm = setInterval(() => void rebuild().catch(() => {}), MARKETS_FRESH_MS);
   warm.unref?.();
 
+  const markOf = async (now: number) => {
+    const marks = new Map<string, { c: Cluster; live: LiveMarket | null } | null>();
+    return async (owners: Set<string>) => {
+      for (const p of store.positions.values()) if (owners.has(p.owner) && p.shares > 0n && !marks.has(p.cluster)) marks.set(p.cluster, await load(p.cluster));
+      return (p: PositionBook) => {
+        const r = marks.get(p.cluster);
+        return r ? markPosition(r.c, p, now, r.live) : 0n;
+      };
+    };
+  };
+  const summaryOf = async (owners: string[], now: number) => {
+    const mark = await (await markOf(now))(new Set(owners));
+    return owners.map((owner) => ({ owner, name: social.nameOf(owner), totals: bettorRecord(store, owner, mark).totals }));
+  };
+
   const routes: [RegExp, (m: RegExpMatchArray, now: number) => Promise<unknown>][] = [
     [/^\/health$/, async () => ({ ok: true, last: store.lastSignature })],
     [/^\/markets$/, markets],
@@ -111,6 +156,37 @@ export function serve(port: number, rpc: Rpc, store: Store) {
       async (m, now) => {
         const r = await load(m[1]);
         return r ? { ...clusterView(m[1], r.c, now, r.live), stats: store.clusters.get(m[1]) ?? null } : null;
+      },
+    ],
+    [
+      /^\/bettors\/(\w+)$/,
+      async (m, now) => {
+        const mark = await (await markOf(now))(new Set([m[1]]));
+        const rec = bettorRecord(store, m[1], mark);
+        return { ...rec, name: social.nameOf(m[1]), groups: social.groupsOf(m[1]).map((g) => ({ id: g.id, name: g.name })) };
+      },
+    ],
+    [/^\/names\/(\w+)$/, async (m) => ({ address: m[1], name: social.nameOf(m[1]) })],
+    [
+      /^\/leaderboard$/,
+      async (_m, now) => {
+        const owners = [...new Set([...store.positions.values()].map((p) => p.owner))];
+        const rows = await summaryOf(owners, now);
+        // Ranked on settled results; a few lucky bets don't top the board.
+        return rows
+          .filter((r) => r.totals.won + r.totals.lost >= 3)
+          .sort((a, b) => (b.totals.roiBps ?? -1e9) - (a.totals.roiBps ?? -1e9) || Number(b.totals.settledPnl - a.totals.settledPnl))
+          .slice(0, 100);
+      },
+    ],
+    [
+      /^\/groups\/([\w-]+)$/,
+      async (m, now) => {
+        const g = social.group(m[1]);
+        if (!g) return null;
+        const rows = await summaryOf(g.members, now);
+        rows.sort((a, b) => Number(b.totals.pnl - a.totals.pnl));
+        return { ...g, members: rows };
       },
     ],
     [/^\/clusters\/(\w+)\/trades$/, async (m) => store.trades.filter((t) => t.cluster === m[1]).slice(-500)],
@@ -154,11 +230,56 @@ export function serve(port: number, rpc: Rpc, store: Store) {
     ],
   ];
 
+  const posts: [RegExp, (m: RegExpMatchArray, body: Record<string, unknown>) => Promise<unknown>][] = [
+    [/^\/names$/, async (_m, b) => social.setName(str(b.address, "address"), str(b.name, "name"), int(b.at, "time"), str(b.signature, "signature"))],
+    [/^\/groups$/, async (_m, b) => social.createGroup(str(b.address, "address"), str(b.name, "name"), int(b.at, "time"), str(b.signature, "signature"))],
+    [/^\/groups\/([\w-]+)\/join$/, async (m, b) => social.joinGroup(str(b.address, "address"), m[1], int(b.at, "time"), str(b.signature, "signature"))],
+    [/^\/groups\/([\w-]+)\/leave$/, async (m, b) => social.leaveGroup(str(b.address, "address"), m[1], int(b.at, "time"), str(b.signature, "signature"))],
+  ];
+  const recent = new Map<string, number[]>();
+  const limited = (ip: string) => {
+    const t = Date.now();
+    const list = (recent.get(ip) ?? []).filter((x) => t - x < 60_000);
+    list.push(t);
+    recent.set(ip, list);
+    return list.length > POSTS_PER_MINUTE;
+  };
+
   const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
     res.setHeader("access-control-allow-origin", "*");
     res.setHeader("content-type", "application/json");
     const path = (req.url ?? "/").split("?")[0];
     const now = Math.floor(Date.now() / 1000);
+    if (req.method === "OPTIONS") {
+      res.setHeader("access-control-allow-methods", "GET, POST, OPTIONS");
+      res.setHeader("access-control-allow-headers", "content-type");
+      res.setHeader("access-control-max-age", "86400");
+      res.statusCode = 204;
+      res.end();
+      return;
+    }
+    if (req.method === "POST") {
+      const ip = String(req.headers["x-forwarded-for"] ?? req.socket.remoteAddress ?? "").split(",")[0].trim();
+      if (limited(ip)) {
+        res.statusCode = 429;
+        res.end(json({ error: "Too many requests. Try again in a minute." }));
+        return;
+      }
+      for (const [re, handler] of posts) {
+        const m = path.match(re);
+        if (!m) continue;
+        try {
+          res.end(json(await handler(m, await readJson(req))));
+        } catch (e) {
+          res.statusCode = e instanceof SocialError ? e.status : 500;
+          res.end(json({ error: e instanceof Error ? e.message : String(e) }));
+        }
+        return;
+      }
+      res.statusCode = 404;
+      res.end(json({ error: "not found" }));
+      return;
+    }
     for (const [re, handler] of routes) {
       const m = path.match(re);
       if (!m) continue;

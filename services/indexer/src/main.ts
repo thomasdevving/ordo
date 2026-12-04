@@ -4,6 +4,7 @@ import { eventLinesFromTransaction, eventsFromLogs, PROGRAM_ID } from "@predicto
 import { arg, connect, log, sleep } from "@predictorial/service-common";
 import type { Signature } from "@solana/kit";
 import { serve } from "./api";
+import { Social } from "./social";
 import { Store } from "./store";
 
 // Follows the program's transactions, folds their events into a Store and
@@ -88,7 +89,9 @@ async function listen() {
   }
 }
 
-serve(port, conn.rpc, store);
+// Usernames and groups sit next to the snapshot, so they survive restarts on the same volume.
+const socialFile = snapshot ? `${dirname(snapshot)}/social.json` : undefined;
+serve(port, conn.rpc, store, new Social(socialFile));
 log("indexer", "listening", { port });
 void listen();
 const intervalMs = Number(arg("interval", "5")) * 1000;
