@@ -62,6 +62,12 @@ export function Risks() {
         ))}
       </ol>
       <section className="panel">
+        <h3>The same limits for everyone</h3>
+        <p className="fine">
+          Ordo never limits anyone for winning. The program keeps no record of who wins, so it can't. Two pool rules cap every bet, the same for every wallet: one bet can move the price by at most a quarter of the pool's depth, and the pool may owe at most 35% of its cash on any one outcome. Your bet slip shows the largest bet the pool takes right now. Deeper pools take bigger bets. <a href="#/proof">See the evidence</a>.
+        </p>
+      </section>
+      <section className="panel">
         <h3>Keep it a game</h3>
         <p className="fine">Decide what you're willing to lose before you start, don't chase losses, and stop if it stops being fun. If betting is causing you trouble, free and confidential help is available:</p>
         <ul className="help-list">

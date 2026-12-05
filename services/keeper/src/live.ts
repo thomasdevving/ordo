@@ -1,4 +1,4 @@
-import { clampBaseMove, leagueOf, MAX_LIVE_SECONDS, PRICE_ONE, tradingEnd, type Cluster, type LiveMarket, type OutcomeSet } from "@predictorial/sdk";
+import { clampBaseMove, LEAN_ONE, leagueOf, MAX_LIVE_SECONDS, PRICE_ONE, statePrices, tradingEnd, type Cluster, type LiveMarket, type OutcomeSet } from "@predictorial/sdk";
 
 // In-play pricing. Once a game kicks off, the keeper re-fits the cluster's
 // joint table to Kalshi's live leg prices every few seconds, pauses betting
@@ -25,6 +25,8 @@ export interface LiveConfig {
   enableUntil: number;
   /** Smallest base move worth a transaction, in bps of a state. */
   minMoveBps: number;
+  /** Fit what the pool quotes (base and lean) to Kalshi, not the base alone. */
+  fitQuoted: boolean;
 }
 
 export const LIVE_DEFAULTS: LiveConfig = {
@@ -37,6 +39,7 @@ export const LIVE_DEFAULTS: LiveConfig = {
   enableFrom: 15 * 60,
   enableUntil: 30,
   minMoveBps: 30,
+  fitQuoted: true,
 };
 
 /** How long a game usually runs from kickoff, with room for overtime. */
@@ -132,6 +135,38 @@ export function fitToMids(base: bigint[], valid: OutcomeSet, numLegs: number, mi
 }
 
 /**
+ * A base that makes the prices the pool actually quotes (its base and the lean
+ * trading has added, together) match Kalshi's mids. Fitting the base alone
+ * leaves the lean on top, so once the base has caught up with Kalshi the lean
+ * of the trades that moved it there pushes the price past Kalshi, and the
+ * next trader gets the other side cheap.
+ */
+export function fitQuotedToMids(c: Pick<Cluster, "base" | "lean" | "valid" | "numLegs" | "numStates" | "params">, mids: number[]): bigint[] {
+  const n = c.numStates;
+  const base = c.base.slice(0, n);
+  const lean = c.lean.slice(0, n);
+  const quoted = statePrices(base, lean, c.valid);
+  const target = fitToMids(
+    quoted.map((p) => BigInt(Math.floor(p * Number(PRICE_ONE)))),
+    c.valid,
+    c.numLegs,
+    mids,
+    c.params.pMinPpm,
+  );
+  // The pool quotes base[w] * exp(lean[w]) normalised, so divide the lean back out.
+  let top = -Infinity;
+  for (let w = 0; w < n; w++) if (base[w] > 0n && c.valid.contains(w)) top = Math.max(top, Number(lean[w]) / LEAN_ONE);
+  let w8 = target.map((t, w) => (base[w] > 0n && c.valid.contains(w) ? Number(t) / Math.exp(Number(lean[w]) / LEAN_ONE - top) : 0));
+  const floor = (c.params.pMinPpm / 1_000_000) * 1.5;
+  for (let round = 0; round < 2; round++) {
+    const s = w8.reduce((a, b) => a + b, 0);
+    w8 = w8.map((v, w) => (base[w] > 0n && c.valid.contains(w) ? Math.max(v / s, floor) : 0));
+  }
+  const s = w8.reduce((a, b) => a + b, 0);
+  return w8.map((v) => BigInt(Math.floor((v / s) * Number(PRICE_ONE))));
+}
+
+/**
  * One clamped step from the current table toward `target`, as update_base
  * accepts it, and whether the clamp held it back (the table hasn't caught up).
  */
@@ -151,6 +186,24 @@ export function stepToward(c: Cluster, target: bigint[], minMoveBps: number): { 
     biggest = Math.max(biggest, Math.abs(Number(((step[w] - current[w]) * 10_000n) / current[w])));
   }
   return { step: biggest >= minMoveBps ? step : null, clamped };
+}
+
+/** Smallest pre-game base move worth a transaction, in bps of a state. */
+export const PRE_GAME_MIN_MOVE_BPS = 50;
+
+/**
+ * Before kickoff, one clamped step of an open pool's table toward Kalshi's
+ * current prices, or null when it already matches or a leg has no usable
+ * price. Without it a pool keeps its listing price for up to a day while
+ * Kalshi moves, and anyone watching Kalshi takes the difference from the LPs.
+ */
+export function planPreGame(c: Cluster, mids: (number | null)[], now: number, cfg: LiveConfig = LIVE_DEFAULTS): bigint[] | null {
+  if (c.status !== 1 || c.live || now >= c.closeTime) return null;
+  if (mids.length !== c.numLegs) return null;
+  const m = mids.filter((x): x is number => x !== null && x > cfg.decided && x < 1 - cfg.decided);
+  if (m.length !== c.numLegs) return null;
+  const target = cfg.fitQuoted ? fitQuotedToMids(c, m) : fitToMids(c.base, c.valid, c.numLegs, m, c.params.pMinPpm);
+  return stepToward(c, target, PRE_GAME_MIN_MOVE_BPS).step;
 }
 
 /**
@@ -201,7 +254,7 @@ export function planLive(
   let unsettledAt = memo.unsettledAt;
   if (memo.mids && memo.mids.some((m, i) => Number.isFinite(m) && Math.abs(mids[i] - m) > cfg.jump)) unsettledAt = now;
 
-  const target = fitToMids(c.base, c.valid, c.numLegs, mids, c.params.pMinPpm);
+  const target = cfg.fitQuoted ? fitQuotedToMids(c, mids) : fitToMids(c.base, c.valid, c.numLegs, mids, c.params.pMinPpm);
   const { step, clamped } = stepToward(c, target, cfg.minMoveBps);
   if (clamped) unsettledAt = now;
   const suspended = unsettledAt !== undefined && now - unsettledAt < cfg.cooldown;

@@ -7,6 +7,7 @@ import {
   IconHelpCircle,
   IconMenu2,
   IconReceipt,
+  IconChartLine,
   IconScale,
   IconSearch,
   IconStar,
@@ -45,6 +46,7 @@ import { BetSlip, type Carry, type SlipPool } from "./ui/BetSlip";
 import { CategoryIcon, compactUsd, Money, StatePill } from "./ui/bits";
 import { GamePage, type GameView } from "./ui/GamePage";
 import { GameExtras } from "./ui/GameSections";
+import { Proof } from "./ui/Proof";
 import { Risks } from "./ui/Risks";
 import { Empty, Home } from "./ui/Home";
 import { HowItWorks } from "./ui/HowItWorks";
@@ -273,6 +275,7 @@ export function App() {
           {route.page === "profile" && <Profile key={route.address} address={route.address} markets={markets} now={now} onCopy={copyBet} />}
           {route.page === "leaders" && <Leaders />}
           {route.page === "risks" && <Risks />}
+          {route.page === "proof" && <Proof />}
           {route.page === "group" && <Group key={route.id} id={route.id} />}
           {route.page === "practice" && (
             <GamePage
@@ -510,6 +513,9 @@ function Sidebar({ route, counts, followed, open, onClose }: { route: Route; cou
         </NavLink>
         <NavLink to={{ page: "risks" }} active={route.page === "risks"} icon={<IconScale size={20} stroke={1.75} />}>
           Rules and risks
+        </NavLink>
+        <NavLink to={{ page: "proof" }} active={route.page === "proof"} icon={<IconChartLine size={20} stroke={1.75} />}>
+          Proof
         </NavLink>
         <div className="side-foot">
           <span className="devnet">Devnet beta</span>

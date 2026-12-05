@@ -265,6 +265,31 @@ importers:
         specifier: 3.2.4
         version: 3.2.4(@types/node@22.19.1)(tsx@4.23.15)
 
+  services/backtest:
+    dependencies:
+      '@predictorial/keeper':
+        specifier: workspace:*
+        version: link:../keeper
+      '@predictorial/lister':
+        specifier: workspace:*
+        version: link:../lister
+      '@predictorial/sdk':
+        specifier: workspace:*
+        version: link:../../sdk
+    devDependencies:
+      '@types/node':
+        specifier: 22.19.1
+        version: 22.19.1
+      tsx:
+        specifier: 4.23.15
+        version: 4.23.15
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: 3.2.4
+        version: 3.2.4(@types/node@22.19.1)(tsx@4.23.15)
+
   services/blinks:
     dependencies:
       '@expo-google-fonts/manrope':

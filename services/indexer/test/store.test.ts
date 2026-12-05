@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decodeCluster, eventsFromLogs } from "@predictorial/sdk";
+import { decodeCluster, eventsFromLogs, OutcomeSet } from "@predictorial/sdk";
 import fixture from "../../../sdk/test/fixtures/cluster.json";
 import { clusterView, markPosition } from "../src/api";
 import { poolName } from "../src/markets";
@@ -85,5 +85,24 @@ describe("settlement transactions", () => {
     expect(store.clusters.get(pool)).toMatchObject({ status: "settled", realizedState: 3, resolvedSig: "settle-sig", resolvedTime: 1_700 });
     store.applyTransaction("void-sig", 10, 1_800, [{ name: "ClusterVoided", cluster: "Other", reason: 1, refundPool: 0n, lpPool: 0n } as never]);
     expect(store.clusters.get("Other")).toMatchObject({ status: "voided", resolvedSig: "void-sig" });
+  });
+});
+
+describe("LP results", () => {
+  it("count what bettors paid in, less winning bets, protocol and app fees", () => {
+    const store = new Store();
+    const pool = "Pool1111111111111111111111111111111111111111";
+    const win = OutcomeSet.fromStates([0, 1]).toHex();
+    const lose = OutcomeSet.fromStates([2]).toHex();
+    const trade = (position: string, set: string, shares: bigint, cost: bigint) =>
+      ({ name: "Traded", cluster: pool, owner: position, position, outcomeSet: OutcomeSet.fromHex(set), shares, cost, fee: 1_000_000n, feeProtocol: 200_000n, feeIntegrator: 100_000n, integrator: null, priceBefore: 0.5, b: 1n }) as never;
+    store.applyTransaction("dep", 1, 1, [{ name: "LiquidityDeposited", cluster: pool, owner: "lp", amount: 100_000_000n } as never]);
+    store.applyTransaction("t1", 2, 2, [trade("a", win, 20_000_000n, 10_000_000n)]);
+    store.applyTransaction("t2", 3, 3, [trade("b", lose, 30_000_000n, 9_000_000n)]);
+    store.applyTransaction("s", 4, 4, [{ name: "ClusterSettled", cluster: pool, realizedState: 1, reserved: 0n, lpPool: 0n } as never]);
+    const r = store.lpResults();
+    // Paid in 21 incl. fees, owed 20 to the winner, 0.6 of fees left the vault: LPs made 0.4.
+    expect(r.rows[0]).toMatchObject({ cluster: pool, deposited: 100_000_000n, lpPnl: 400_000n, returnBps: 40, bettors: 2 });
+    expect(r).toMatchObject({ pools: 1, winning: 1, lpPnl: 400_000n });
   });
 });

@@ -3948,3 +3948,74 @@ a.wallet-addr:hover {
     color: inherit;
   }
 }
+
+.max-bet {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+.max-bet b {
+  color: var(--text);
+  font-weight: 750;
+}
+
+.max-bet a {
+  color: var(--accent);
+}
+
+/* proof */
+.proof {
+  display: grid;
+  gap: 34px;
+}
+
+.proof .section > .lede + .tiles,
+.proof .section > .panel + .panel {
+  margin-top: 2px;
+}
+
+.proof-tiles {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.proof-tiles dd {
+  font-size: 1.9rem;
+}
+
+.proof .stats-table th[title] {
+  cursor: help;
+}
+
+.proof-receipt p {
+  margin: 8px 0 0;
+  max-width: 70ch;
+}
+
+.proof-gaps {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding-left: 1.1em;
+  max-width: 70ch;
+  color: var(--muted);
+}
+
+.proof-gaps b {
+  color: var(--text);
+}
+
+@media (max-width: 900px) {
+  .proof-tiles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .proof-tiles > div:first-child {
+    grid-column: auto;
+  }
+}
+
+.proof .stats-table th a {
+  white-space: nowrap;
+}

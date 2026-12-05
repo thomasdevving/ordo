@@ -34,7 +34,7 @@ import { buildPriorLive, type ClusterSpec } from "@predictorial/prior-builder";
 import { arg, connect, every, flag, loadSigner, log, send } from "@predictorial/service-common";
 import { decide, nextBase } from "./decide";
 import { exposed, HEDGE_DEFAULTS, planVaultHedge, redeemable, reserveTopUp } from "./hedge";
-import { LIVE_DEFAULTS, liveSeconds, planLive, type LegQuote, type LiveMemo } from "./live";
+import { LIVE_DEFAULTS, liveSeconds, planLive, planPreGame, type LegQuote, type LiveMemo } from "./live";
 
 // Cranks every cluster on the program: close at kickoff, resolve from the DFlow
 // ledgers (or void), and, for clusters this keeper manages, walk the base
@@ -42,6 +42,10 @@ import { LIVE_DEFAULTS, liveSeconds, planLive, type LegQuote, type LiveMemo } fr
 //
 //   keeper --keypair keeper.json [--specs specs.json] [--interval 30] [--once]
 // specs.json maps cluster address -> path of the spec used by the prior builder.
+//
+// Before kickoff it keeps every pool it runs on Kalshi's current prices, one
+// bounded step per crank (pools with a spec file follow their spec instead).
+// --no-reprice turns that off.
 //
 // With --live, game clusters it keeps also trade in play: shortly before
 // kickoff the keeper turns live trading on, then every --live-interval seconds
@@ -66,6 +70,7 @@ const liveInterval = Number(arg("live-interval", "3")) * 1000;
 const liveWatch = new Set<Address>();
 const liveMemo = new Map<string, LiveMemo>();
 const hedgeOn = flag("hedge");
+const repriceOn = !flag("no-reprice");
 const lastHedge = new Map<string, number>();
 /** Hedging needs this keeper to be the exchange's relayer too; checked once. */
 let quoter: boolean | null = null;
@@ -118,6 +123,33 @@ async function maybeUpdateBase(addr: Address, c: Cluster) {
   for (const chunk of ix.updateBaseChunks({ authority: keeper, cluster: addr, values: step }))
     await send(conn, keeper, [chunk], 300_000);
   log("keeper", "base updated", { cluster: addr, top: before.indexOf(Math.max(...before)) });
+}
+
+/**
+ * Before kickoff, one bounded step of each pool toward Kalshi's prices, with
+ * one Kalshi request for all of them. Pools whose legs Kalshi doesn't quote
+ * (crypto, season futures) are left alone.
+ */
+async function repricePreGame(rows: { addr: Address; c: Cluster }[], now: number) {
+  const due = rows.filter(({ addr, c }) => c.status === ClusterStatus.Open && !c.live && now < c.closeTime && c.keeper === keeper.address && !specs[addr]);
+  if (!due.length) return;
+  const tickers = new Map<Address, string[]>();
+  for (const { addr, c } of due) tickers.set(addr, await tickersOf(c));
+  const quotes = await kalshiQuotes([...new Set([...tickers.values()].flat())]);
+  for (const { addr, c } of due) {
+    const mids = tickers.get(addr)!.map((t) => {
+      const q = quotes.get(t);
+      return q && q.status === "active" ? q.mid : null;
+    });
+    const step = planPreGame(c, mids, now);
+    if (!step) continue;
+    try {
+      for (const chunk of ix.updateBaseChunks({ authority: keeper, cluster: addr, values: step })) await send(conn, keeper, [chunk], 300_000);
+      log("keeper", "repriced to Kalshi", { cluster: addr, mids });
+    } catch (e) {
+      log("keeper", "reprice failed", { cluster: addr, error: String(e instanceof Error ? e.message : e).slice(0, 300) });
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -302,6 +334,14 @@ async function crankAll() {
       if (liveOn) await watchForLive(address(a), cluster, now);
     } catch (e) {
       log("keeper", "crank failed", { cluster: a, error: String(e instanceof Error ? e.message : e) });
+    }
+  }
+  if (repriceOn) {
+    try {
+      // Status as fetched at the top of the tick; a pool that closed since is skipped by the program.
+      await repricePreGame(clusters.map(({ address: a, cluster }) => ({ addr: address(a), c: cluster })), now);
+    } catch (e) {
+      log("keeper", "reprice tick failed", { error: String(e instanceof Error ? e.message : e) });
     }
   }
   if (hedgeOn) {

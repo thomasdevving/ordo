@@ -14,8 +14,13 @@ launch. Last checked 5 December 2026.
   star-player props.
 - **Pricing:** the starting table is fitted to Kalshi's winner, spread, total
   and prop prices off-chain (lister, keeper). Trades are priced on-chain from
-  that table plus what trading has added. In play, the keeper re-fits the table
-  to Kalshi's live prices every few seconds and pauses betting on jumps.
+  that table plus what trading has added. Before kickoff the keeper keeps each
+  pool on Kalshi's current prices, one bounded step every 30 seconds; in play
+  it re-fits every few seconds and pauses betting on jumps. Both fit what the
+  pool actually quotes, the price impact of earlier trades included (since
+  5 December; before, a pool kept its listing price until 15 minutes before
+  kickoff, and the [back-test](backtest.md) showed Kalshi arbitrage taking most
+  of the LPs' income).
 - **Settlement:**
   - Game legs settle from Kalshi's result, proposed by the relayer key onto a
     devnet mirror of a DFlow ledger. Anyone can finalize after a 30-minute
@@ -29,9 +34,18 @@ launch. Last checked 5 December 2026.
     paid API key, so that path is switched off.
 - **Liquidity:** every pool is funded by the operator's services key. The
   program lets anyone deposit while a pool is funding, but in practice the
-  operator is the only LP.
+  operator is the only LP. How LPs would do is measured by a back-test on every
+  NBA, NHL and NFL game Kalshi settled since 1 October ([backtest.md](backtest.md),
+  summary in [proof.md](proof.md)); the indexer's `/vaults` shows the settled
+  devnet pools.
+- **Integrations:** any app can quote a combo through the indexer's `/quote`,
+  send the bet with its own token account and receive 10% of the fee in the
+  same transaction; `/integrators` lists every app that has. One routed bet on
+  devnet so far, our own test ([integrate.md](integrate.md)).
 - **Hedging:** when one outcome's payout reaches 60% of a vault's cash, the
-  keeper buys single-pick YES/NO tokens for it. On devnet the tokens come from
+  keeper buys single-pick YES/NO tokens for it. The exposure limit stops bets
+  at 35%, so in the back-test this never fires; hedging from 25% instead cost
+  LPs money, because the hedges pay Kalshi's price plus a spread. On devnet the tokens come from
   a stand-in exchange in the ledger-mirror program, quoted at Kalshi's price
   plus 1.5¢ and fully collateralised by the operator. On mainnet this would be
   DFlow's tokenized Kalshi markets; that integration is not built.
@@ -90,6 +104,6 @@ launch. Last checked 5 December 2026.
 | Responsible gambling controls | ❌ | No limits, self-exclusion or cool-off. |
 | Secure payments and financial ledger | 🟡 | Funds move only through the on-chain vault with solvency checked on every trade; no fiat rails, no off-chain books or reconciliation. |
 | Independent security audits | ❌ | Internal review only ([security.md](security.md)). |
-| Risk management and admin tools | 🟡 | On-chain exposure cap per outcome, worst-case solvency check, bounded price moves, keeper hedging. No admin dashboard, manual pause, or limits per user. |
+| Risk management and admin tools | 🟡 | On-chain exposure cap per outcome, worst-case solvency check, bounded price moves, keeper hedging. No admin dashboard or manual pause. No limits per user, by design: every bet is capped by the pool's own rules, the same for every wallet ([proof.md](proof.md)). |
 | Regulatory integrations | ❌ | None (geofencing, reporting, data retention). |
 | Operational and customer support procedures | ❌ | Feedback form on GitHub only; no runbooks, on-call or support. |

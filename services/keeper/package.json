@@ -2,6 +2,10 @@
   "name": "@predictorial/keeper",
   "private": true,
   "type": "module",
+  "exports": {
+    "./live": "./src/live.ts",
+    "./hedge": "./src/hedge.ts"
+  },
   "scripts": {
     "start": "tsx src/main.ts",
     "typecheck": "tsc --noEmit -p .",

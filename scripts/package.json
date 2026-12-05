@@ -12,7 +12,8 @@
     "live": "tsx src/devnet-live.ts",
     "carry": "tsx src/devnet-carry.ts",
     "hedge": "tsx src/devnet-hedge.ts",
-    "remove-oracles": "tsx src/remove-oracles.ts"
+    "remove-oracles": "tsx src/remove-oracles.ts",
+    "route": "tsx src/devnet-route.ts"
   },
   "dependencies": {
     "@predictorial/sdk": "workspace:*",

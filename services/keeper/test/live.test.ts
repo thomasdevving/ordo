@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PARAMS, OutcomeSet, PRICE_ONE, type Cluster, type LiveMarket } from "@predictorial/sdk";
-import { fitToMids, legMarginals, LIVE_DEFAULTS, liveSeconds, planLive, stepToward, type LegQuote, type LiveMemo } from "../src/live";
+import { DEFAULT_PARAMS, OutcomeSet, PRICE_ONE, statePrices, type Cluster, type LiveMarket } from "@predictorial/sdk";
+import { fitQuotedToMids, fitToMids, legMarginals, LIVE_DEFAULTS, liveSeconds, planLive, planPreGame, stepToward, type LegQuote, type LiveMemo } from "../src/live";
 
 const CLOSE = 1_800_000_000;
 const GAME = 3 * 3600;
@@ -222,5 +222,43 @@ describe("in play", () => {
       // Never tradeable on a stale price.
       if (!live.suspended) expect(now - live.freshAt).toBeLessThanOrEqual(live.maxStale);
     }
+  });
+});
+
+describe("fitting what the pool quotes", () => {
+  const LEAN = 2 ** 40;
+  const quotedLegs = (c: Cluster) => {
+    const p = statePrices(c.base, c.lean, c.valid);
+    return [p[1] + p[3], p[2] + p[3]];
+  };
+
+  it("lands the quoted price on Kalshi even when trades have leaned the pool", () => {
+    // Bettors bought state 3 (home and over) heavily, so it quotes above its base.
+    const c = { ...cluster(), lean: [0n, 0n, 0n, BigInt(Math.floor(0.6 * LEAN))] } as Cluster;
+    const baseOnly = { ...c, base: fitToMids(c.base, c.valid, 2, [0.6, 0.5], DEFAULT_PARAMS.pMinPpm) };
+    const quoted = { ...c, base: fitQuotedToMids(c, [0.6, 0.5]) };
+    // Fitting the base alone leaves the lean on top: the pool quotes past Kalshi.
+    expect(quotedLegs(baseOnly)[0]).toBeGreaterThan(0.65);
+    quotedLegs(quoted).forEach((p, i) => near(p, [0.6, 0.5][i], 1e-4));
+  });
+
+  it("is the plain fit when nothing has traded", () => {
+    const c = cluster();
+    const a = fitQuotedToMids(c, [0.7, 0.4]);
+    const b = fitToMids(c.base, c.valid, 2, [0.7, 0.4], DEFAULT_PARAMS.pMinPpm);
+    a.forEach((v, w) => near(Number(v) / Number(PRICE_ONE), Number(b[w]) / Number(PRICE_ONE), 1e-6));
+  });
+
+  it("steps an open pool toward Kalshi before kickoff, within the program's bounds", () => {
+    const c = cluster();
+    const step = planPreGame(c, [0.62, 0.45], CLOSE - 3600)!;
+    expect(step).not.toBeNull();
+    programAccepts(c, step);
+    expect(planPreGame(c, [0.62, null], CLOSE - 3600)).toBeNull();
+    expect(planPreGame(c, [0.62, 0.45], CLOSE + 1)).toBeNull();
+    expect(planPreGame({ ...c, live: true } as Cluster, [0.62, 0.45], CLOSE - 60)).toBeNull();
+    // Already on Kalshi's prices: nothing to send.
+    const on = quotedLegs(c);
+    expect(planPreGame(c, on, CLOSE - 3600)).toBeNull();
   });
 });

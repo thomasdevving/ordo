@@ -65,6 +65,7 @@ fixed is in the programs deployed on 4 December and covered by a test.
 | A signed social message (name, group join) could be replayed within its validity window. | Medium | Each signature is accepted once. |
 | Blinks accepted any request body size and any `account` value. | Medium | Bodies capped at 2 KB, `account` must be a Solana address, per-IP rate limit. |
 | A malformed referrer in a shared link could break the bet slip. | Low | Validated as an address; anything else just means no referral. |
+| An app routing bets could take the indexer's `/quote` as binding, so a stale or wrong quote would fill at a worse price. | Low | Quotes are advisory: the integration guide and example cap what the trade may cost (`limit`, 2% over the quote), and the program enforces that cap. |
 | The app could be framed by another site (clickjacking). | Low | `frame-ancestors 'none'` and `X-Frame-Options: DENY` on every page except the embeddable widget. |
 | Account reads didn't check the owner program. | Low | Pool and leg reads check the owner. |
 | The keeper could plan a hedge above the program's price cap and redeem too early. | Low | Matches the program: skips over-priced cover, redeems only once trading has stopped. |

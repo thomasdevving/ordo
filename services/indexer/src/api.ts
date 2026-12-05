@@ -18,6 +18,7 @@ import {
 import { clientIp, log, RateLimiter } from "@predictorial/service-common";
 import { PriceHistory, kalshiHistory } from "./history";
 import { liveView, marketsSource } from "./markets";
+import { parsePicks, QuoteError, quoteCombo } from "./quote";
 import { settlementOf } from "./settlement";
 import { sportsSource, type MarketRef } from "./sports";
 import { bettorRecord, Social, SocialError } from "./social";
@@ -189,7 +190,7 @@ export function serve(port: number, rpc: Rpc, store: Store, social: Social = new
   // Results never change once a pool is settled or voided, so those answers are kept.
   const settled = new Map<string, unknown>();
 
-  const routes: [RegExp, (m: RegExpMatchArray, now: number) => Promise<unknown>][] = [
+  const routes: [RegExp, (m: RegExpMatchArray, now: number, q: URLSearchParams) => Promise<unknown>][] = [
     [/^\/health$/, async () => ({ ok: true, last: store.lastSignature })],
     [/^\/markets$/, markets],
     [
@@ -247,6 +248,24 @@ export function serve(port: number, rpc: Rpc, store: Store, social: Social = new
         });
       },
     ],
+    [
+      /^\/quote$/,
+      async (_m, now, q) => {
+        const pool = q.get("pool") ?? "";
+        const r = await load(pool);
+        if (!r) throw new QuoteError("No pool at that address.");
+        const stake = q.get("stake");
+        const shares = q.get("shares");
+        const amount = Number(stake ?? shares ?? "10");
+        if (!Number.isFinite(amount) || amount <= 0 || amount > 1_000_000) throw new QuoteError("Give a stake (USDC) or shares between 0 and 1,000,000.");
+        return quoteCombo(pool, r.c, r.live, now, parsePicks(q.get("picks") ?? "", r.c.numLegs), shares && !stake ? { shares: amount } : { stake: amount }, q.get("integrator") === "1");
+      },
+    ],
+    [
+      /^\/integrators$/,
+      async () => memo("/integrators", 10_000, async () => store.integratorStats()),
+    ],
+    [/^\/vaults$/, async () => memo("/vaults", 10_000, async () => store.lpResults())],
     [/^\/scores$/, async () => memo("/scores", 10_000, async () => sports.scores(await board()))],
     [
       /^\/games\/(\w+)$/,
@@ -395,10 +414,15 @@ export function serve(port: number, rpc: Rpc, store: Store, social: Social = new
       const m = path.match(re);
       if (!m) continue;
       try {
-        const body = await handler(m, now);
+        const body = await handler(m, now, new URLSearchParams((req.url ?? "").split("?")[1] ?? ""));
         res.statusCode = body === null ? 404 : 200;
         res.end(json(body ?? { error: "not found" }));
       } catch (e) {
+        if (e instanceof QuoteError) {
+          res.statusCode = 400;
+          res.end(json({ error: e.message }));
+          return;
+        }
         log("indexer", "route failed", { path, error: String(e instanceof Error ? e.message : e).slice(0, 300) });
         res.statusCode = 500;
         res.end(json({ error: "Something went wrong. Try again." }));

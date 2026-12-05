@@ -1,0 +1,38 @@
+{
+  "ranAt": "2026-12-05T00:24:53.276Z",
+  "pool": {
+    "address": "2G8Pmp4piUWZp1FXnVg6Grberqk5MsMByu1RSdx51kmi",
+    "name": "Chicago vs St. Louis"
+  },
+  "picks": "0y,2y",
+  "partner": "AooapmC6UbzwsbY4c3K4r1YyqjMUkpuy9w7gPWx5CqsU",
+  "partnerToken": "BjL4oYJ8aswjQnsnhaZKwYsrRCgtfuV41XM84hss1vLk",
+  "quote": {
+    "pool": "2G8Pmp4piUWZp1FXnVg6Grberqk5MsMByu1RSdx51kmi",
+    "phase": "pre-match",
+    "picks": [
+      {
+        "leg": 0,
+        "side": "yes"
+      },
+      {
+        "leg": 2,
+        "side": "yes"
+      }
+    ],
+    "set": "000000000000a0a0000000000000000000000000000000000000000000000000",
+    "price": 0.3153331898539489,
+    "fairOdds": 3.171248800239405,
+    "ok": true,
+    "stake": 4.999806,
+    "shares": 15.287676,
+    "payout": 15.287676,
+    "odds": 3.057653836968874,
+    "fee": 0.129116,
+    "integratorFee": 0.012911,
+    "maxStake": 45.090689
+  },
+  "sig": "4m1LJnsL5iZd9ggrk41sFFFc3X99pe9vHiks4UthSW2F64qHDDe7EZaDWMueyrGQGNtv5VQm6ApBKs2FL4gVvEaL",
+  "partnerEarned": 0.012911,
+  "matchesQuote": true
+}

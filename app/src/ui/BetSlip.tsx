@@ -12,7 +12,7 @@ import { odds } from "../data/markets";
 import { loadPool, rpc } from "../data/pool";
 import { useName } from "../data/social";
 import { hasPicks, naivePrice, selectionLabel, type Pick } from "../sim/combo";
-import { marginals, quoteCashOut, type Sim } from "../sim/engine";
+import { marginals, quote as quoteSim, quoteCashOut, type Sim } from "../sim/engine";
 import { shortAddr, usdc } from "../format";
 import { ShareSlip } from "../components/ShareSlip";
 import { WalletButton } from "../components/WalletButton";
@@ -105,6 +105,22 @@ export function BetSlip(props: Props) {
         )}
       </div>
     </aside>
+  );
+}
+
+/**
+ * The largest bet this combo takes right now. It comes from the pool's size
+ * and what it already owes on these outcomes, so it's the same number for
+ * every wallet, whatever their record.
+ */
+function MaxBet({ sim, set }: { sim: Sim; set: OutcomeSet }) {
+  const top = quoteSim(sim, set, "buy", 10n ** 15n);
+  if (!top.ok) return null;
+  return (
+    <p className="max-bet">
+      Max bet on this combo now <b>{usdc(top.total)} USDC</b>. The same for every wallet: Ordo never limits anyone for winning.{" "}
+      <a href="#/risks">Why</a>
+    </p>
   );
 }
 
@@ -224,6 +240,7 @@ function SlipBody({ pool, sim, picks, onRemove, stake, onStake, onPracticeBuy, p
           </dd>
         </div>
       </dl>
+      {hasPicks(selection) && !set.isEmpty() && <MaxBet sim={sim} set={set} />}
       {quote?.clippedBy && (
         <p className="note">
           {quote.clippedBy === "exposure" ? "The pool is near its limit on these outcomes, so only part of your stake fits." : "Stake trimmed to the largest single bet this pool takes right now."}{" "}

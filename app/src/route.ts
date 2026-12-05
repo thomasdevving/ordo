@@ -10,6 +10,7 @@ export type Route =
   | { page: "practice" }
   | { page: "how" }
   | { page: "risks" }
+  | { page: "proof" }
   | { page: "favourites" }
   /** A bettor's public record. */
   | { page: "profile"; address: string }
@@ -40,6 +41,8 @@ export function parseRoute(hash: string): Route {
       return { page: "risks" };
     case "favourites":
       return { page: "favourites" };
+    case "proof":
+      return { page: "proof" };
     case "c":
       return parts[1] && /^[0-9a-f]{64}$/i.test(parts[2] ?? "")
         ? {

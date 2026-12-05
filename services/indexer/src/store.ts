@@ -1,4 +1,4 @@
-import type { ProgramEvent } from "@predictorial/sdk";
+import { OutcomeSet, type ProgramEvent } from "@predictorial/sdk";
 
 type Traded = Extract<ProgramEvent, { name: "Traded" }>;
 
@@ -211,6 +211,87 @@ export class Store {
       if (row) row.trades++;
     }
     return [...by.values()].sort((a, b) => (b.pnl > a.pnl ? 1 : b.pnl < a.pnl ? -1 : 0));
+  }
+
+  /** Apps that routed bets here, by the token account they are paid on. */
+  integratorStats() {
+    const by = new Map<string, { integrator: string; trades: number; volume: bigint; earned: bigint; bettors: Set<string>; pools: Set<string>; last: number }>();
+    for (const t of this.trades) {
+      if (!t.integrator) continue;
+      const row = by.get(t.integrator) ?? { integrator: t.integrator, trades: 0, volume: 0n, earned: 0n, bettors: new Set<string>(), pools: new Set<string>(), last: 0 };
+      by.set(t.integrator, row);
+      row.trades++;
+      const cost = BigInt(t.cost);
+      row.volume += (cost < 0n ? -cost : cost) + BigInt(t.fee);
+      row.earned += BigInt(t.feeIntegrator ?? "0");
+      row.bettors.add(t.owner);
+      row.pools.add(t.cluster);
+      row.last = Math.max(row.last, t.time);
+    }
+    return [...by.values()]
+      .map((r) => ({ integrator: r.integrator, trades: r.trades, volume: r.volume, earned: r.earned, bettors: r.bettors.size, pools: r.pools.size, last: r.last }))
+      .sort((a, b) => Number(b.volume - a.volume));
+  }
+
+  /**
+   * How the LPs of each settled pool did, from the event log alone: what
+   * bettors paid in, minus what the winning bets are owed, the protocol's and
+   * apps' share of fees and the net cost of hedges. Claims and withdrawals
+   * don't change it, so it holds before and after people collect.
+   */
+  lpResults() {
+    const owed = new Map<string, bigint>();
+    const paid = new Map<string, bigint>();
+    const bettors = new Map<string, Set<string>>();
+    for (const p of this.positions.values()) {
+      const c = this.clusters.get(p.cluster);
+      if (c?.status !== "settled" || c.realizedState === null) continue;
+      paid.set(p.cluster, (paid.get(p.cluster) ?? 0n) + p.spent);
+      if (p.shares > 0n && OutcomeSet.fromHex(p.set).contains(c.realizedState)) owed.set(p.cluster, (owed.get(p.cluster) ?? 0n) + p.shares);
+      const b = bettors.get(p.cluster) ?? new Set<string>();
+      b.add(p.owner);
+      bettors.set(p.cluster, b);
+    }
+    const rows = [];
+    for (const [address, c] of this.clusters) {
+      if (c.status !== "settled") continue;
+      let deposited = 0n;
+      for (const v of c.lpDeposits.values()) deposited += v;
+      if (deposited === 0n) continue;
+      let withdrawn = 0n;
+      for (const v of c.lpWithdrawn.values()) withdrawn += v;
+      const lpPnl = (paid.get(address) ?? 0n) - (owed.get(address) ?? 0n) - c.protocolFees - c.integratorFees - c.hedges.spent + c.hedges.redeemed;
+      rows.push({
+        cluster: address,
+        settledAt: c.resolvedTime ?? 0,
+        deposited,
+        lpPnl,
+        returnBps: Number((lpPnl * 10_000n) / deposited),
+        volume: c.volume,
+        trades: c.trades,
+        bettors: bettors.get(address)?.size ?? 0,
+        vaultFees: c.fees - c.protocolFees - c.integratorFees,
+        hedges: c.hedges.count,
+        /** Hedge tokens not yet redeemed are left out of lpPnl; their value is still to come. */
+        hedgesOpen: c.hedges.held.size,
+        withdrawn,
+      });
+    }
+    rows.sort((a, b) => b.settledAt - a.settledAt);
+    let deposited = 0n;
+    let pnl = 0n;
+    for (const r of rows) {
+      deposited += r.deposited;
+      pnl += r.lpPnl;
+    }
+    return {
+      pools: rows.length,
+      deposited,
+      lpPnl: pnl,
+      returnBps: deposited > 0n ? Number((pnl * 10_000n) / deposited) : 0,
+      winning: rows.filter((r) => r.lpPnl > 0n).length,
+      rows,
+    };
   }
 
   totals() {

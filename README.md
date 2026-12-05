@@ -13,6 +13,8 @@
 | Pitch | [docs/pitch.md](docs/pitch.md) |
 | Scope and status | [docs/status.md](docs/status.md) |
 | Security review and trust model | [docs/security.md](docs/security.md) |
+| Proof: LP back-test, same limits for everyone, routed bets | [docs/proof.md](docs/proof.md) |
+| Route bets to Ordo from your app | [docs/integrate.md](docs/integrate.md) |
 
 ## The problem
 
@@ -59,7 +61,7 @@ comparisons use synthetic matches, see [Results](#results)):
 - Joint pricing beats multiplying leg prices: Brier 0.1353 vs 0.1402, calibration error 0.004 vs 0.027.
 - One vault needs 4.8x less capital than backing every bet on its own.
 - 0 solvency breaks in 25,000 onchain fuzz steps and 360,000 model actions.
-- LPs made +1.0% of their deposit per match in the synthetic back-test; there is no live LP track record yet.
+- LPs made +1.78% of their deposit per pool in a back-test on 974 real NBA, NHL and NFL games from Kalshi (simulated bettors, Kalshi arbitrage on); traders who know where Kalshi's price is going still beat the pool ([docs/proof.md](docs/proof.md)). There is no live LP track record yet.
 
 ## How it gets used
 
@@ -70,11 +72,16 @@ comparisons use synthetic matches, see [Results](#results)):
 2. **No market making needed.** The lister opens a pool for every upcoming NBA,
    NFL, NHL, Premier League and Champions League game on Kalshi, and the keeper
    keeps it priced. Nobody has to create markets or quote combos by hand.
-3. **LPs earn the spread with a bounded risk.** The vault's worst case is
-   capped on every trade, prices follow Kalshi, and the keeper hedges an
-   outcome that piles up. Whether that is enough against sharp bettors is
-   not proven: today the operator is the only LP.
-4. **To mainnet:** settle game pools straight from DFlow's mainnet ledgers (the
+3. **LPs earn the fees with a bounded risk.** The vault's worst case is
+   capped on every trade and prices follow Kalshi. In the back-test on real
+   games LPs made +1.78% per pool against Kalshi arbitrage and correlation
+   sharps, and lost about 2% against traders who know Kalshi's next move
+   ([docs/proof.md](docs/proof.md)). Today the operator is the only LP.
+4. **Apps route bets and get paid.** Any wallet, bot or site can quote a
+   combo through the indexer's `/quote` and send it with its own token
+   account; the program pays it 10% of the fee in the same transaction
+   ([docs/integrate.md](docs/integrate.md)).
+5. **To mainnet:** settle game pools straight from DFlow's mainnet ledgers (the
    NFL title race already does), an audit, real USDC, and launch where
    event-contract combos are allowed.
 
@@ -151,11 +158,12 @@ trusted with.
 | `services/prior-builder` | Kalshi prices → joint prior → `create_cluster`. |
 | `services/lister` | Lists Kalshi games, props and DFlow futures as pools, proposes game results, and runs the test-USDC faucet. |
 | `services/keeper` | Closes at kickoff, resolves or voids, walks the base toward fresh prices, runs in-play pricing, and places and redeems hedges. |
-| `services/indexer` | Follows program transactions; HTTP API for markets, trades, positions, LP P&L, hedges, beta stats, signed profiles, usernames and groups, price history, settlement proof per pool, and live scores and stats (ESPN) matched to each pool. |
+| `services/indexer` | Follows program transactions; HTTP API for markets, combo quotes for routing apps, integrator earnings, LP results of settled pools, trades, positions, LP P&L, hedges, beta stats, signed profiles, usernames and groups, price history, settlement proof per pool, and live scores and stats (ESPN) matched to each pool. |
+| `services/backtest` | LP back-test on real Kalshi games: fetches settled NBA, NHL and NFL games with their price history, replays each as a pool with the lister's, SDK's and keeper's own code, and writes [docs/backtest.md](docs/backtest.md). |
 | `services/relayer` | Copies mainnet DFlow ledgers onto the devnet mirror. |
 | `services/blinks` | Solana Actions server: every shared combo is a Blink that buys it, with a share page and a PNG preview card for X and chat apps. |
-| `app` | Sportsbook: market board, game pages with props, combo bet slip, one-step start (connect, get test USDC, starter combo), share a slip as a Blink, my bets with cash-out, edit, roll and claims, profiles, leaderboard, groups, practice mode. |
-| `scripts` | Surfpool settlement replay (Wolves 2–2 Arsenal), devnet beta setup, and devnet end-to-end checks (lifecycle, edit and roll, hedging). |
+| `app` | Sportsbook: market board, game pages with props, combo bet slip, one-step start (connect, get test USDC, starter combo), share a slip as a Blink, my bets with cash-out, edit, roll and claims, profiles, leaderboard, groups, practice mode, and a Proof page with the back-test, devnet LP results and routing apps. |
+| `scripts` | Surfpool settlement replay (Wolves 2–2 Arsenal), devnet beta setup, and devnet end-to-end checks (lifecycle, edit and roll, hedging, a bet routed by another app). |
 | `reference` | Python reference model, back-tests and benchmarks; bit-exact mirror of the onchain math. |
 
 ## Running it
