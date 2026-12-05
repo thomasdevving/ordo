@@ -39,7 +39,15 @@ Bettors are simulated: small recreational combos (median $8), plus informed trad
 - **LPs earn the fees on recreational flow,** and more flow is better. The result depends on volume: at $500 of recreational betting per pool it is barely positive.
 
 **What it doesn't prove:**
-- **Traders who know where Kalshi is going beat the pool.** A pool that tracks Kalshi gives Kalshi's price to anyone, including someone who knows the next move. With news traders active, LPs lose about 2% per pool. The defences are the fee (2.5% plus size), the per-bet size cap and the exposure cap, and they are not enough against a trader who is right every time. Whether such traders exist at scale is a question about real flow, which the back-test can't answer. The next steps to test are a higher fee in the hours before kickoff, when news moves prices most, and a smaller per-bet cap then.
+- **Traders who know where Kalshi is going beat the pool.** A pool that tracks Kalshi gives Kalshi's price to anyone, including someone who knows the next move. With news traders active, LPs lose about 2% per pool. The defences are the fee (2.5% plus size), the per-bet size cap and the exposure cap, and they are not enough against a trader who is right every time. Whether such traders exist at scale is a question about real flow, which the back-test can't answer.
+
+  **Pre-kickoff fees don't fix it (tested 5 December, on every other game, one seed):**
+  - A flat fee of up to +3% before kickoff cut news traders' profit only from $64 to $55 per pool. Their edge, often 10–20%, is far bigger than any fee.
+  - A bigger size fee and fee cap before kickoff did a little better: $49.
+  - A steeper exposure surcharge got it down to $44.
+  - A smaller maximum bet got it to $39, but it also cut a fifth of recreational volume.
+
+  Every version cost recreational bettors more than it took from news traders. For example, the size fee raised their cost from 7.5% to 10% of stake. The higher LP return those variants show comes almost entirely from recreational bettors paying more, and the back-test assumes they keep betting at the higher price. So fees stay as they are. What's left to try is a lever that doesn't price ordinary bettors, such as how fast the keeper re-centres the price after a run of one-sided bets.
 - **Real bettors.** The flow is a model. Devnet's settled pools show the accounting works, not the business. The LPs of 10 settled pools got back exactly deposit plus the computed result, to the unit. But the bets on them are mostly our own tests.
 - **Hedging doesn't help yet.** At the production trigger (60% of cash) the keeper never hedges, because the exposure cap stops bets at 35%. Hedging from 25% cost LPs money (+1.12% instead of +1.78%), because hedges pay Kalshi's price plus a spread. On mainnet they would buy DFlow's tokens of the same markets.
 
