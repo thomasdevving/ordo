@@ -6,7 +6,8 @@
     "fetch": "tsx src/fetch.ts",
     "run": "tsx src/run.ts",
     "typecheck": "tsc --noEmit -p .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "combos": "tsx src/combos.ts"
   },
   "dependencies": {
     "@predictorial/keeper": "workspace:*",

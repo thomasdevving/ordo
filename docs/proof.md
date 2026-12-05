@@ -99,12 +99,48 @@ The program pays the app 10% of the fee in the same transaction. There is no sig
 
 **What it doesn't prove:** that anyone wants to. The only routing app so far is our own test. The proof is another app sending bets of its own. [outreach.md](outreach.md) lists who to ask, the message and the questions; those conversations are still to happen.
 
+## What bettors pay: Ordo against Kalshi's own combos
+
+Kalshi already sells same-game combos, priced by market makers on request. So what would a Kalshi combo buyer have paid on Ordo?
+
+**The test.**
+- **Sample.** Every eighth game night from 1 October to 4 December 2026. We took every Kalshi combo whose picks are all legs of one of the back-test's games: 637 combos on 101 games, 17,566 bettor purchases, $798k staked. Most were NFL (15,036 purchases); 1,652 were NBA and 878 NHL.
+- **Ordo's price.** For each purchase we priced the same picks, the same number of contracts, at the same minute. The pool was fitted to Kalshi's leg prices at that moment. The quote is the SDK's, with fee, size fee, price impact and exposure cap, and the live fee in play.
+- **Kalshi's price.** What the bettor paid, plus Kalshi's taker fee of 0.07 × P × (1 − P) per contract. We ignore Kalshi's rounding up, which slightly favours Kalshi.
+- **Fair price.** Both prices are compared with Ordo's fair price, the jointly priced chance before any fee.
+
+**Cost over the fair price, by ticket size** (in brackets: share of purchases where Ordo was cheaper):
+
+| Ticket | Purchases | Kalshi | Ordo, $2,000 pool | Ordo, $5,000 pool | Ordo, $10,000 pool |
+|---|---|---|---|---|---|
+| under $5 | 4,871 | 6.3% | 4.2% (85%) | 3.3% (88%) | 3.0% (89%) |
+| $5–10 | 3,457 | 5.9% | 5.9% (75%) | 4.1% (86%) | 3.4% (88%) |
+| $10–25 | 4,229 | 6.3% | 8.5% (34%) | 5.2% (80%) | 4.0% (87%) |
+| $25–50 | 2,397 | 6.2% | 12.5% (8%) | 7.6% (43%) | 5.3% (76%) |
+| $50–100 | 1,411 | 6.5% | 13.4% (3%) | 11.7% (11%) | 7.7% (41%) |
+| $100–250 | 737 | 6.6% | 13.4% (5%) | 13.2% (6%) | 11.5% (13%) |
+| $250 and up | 464 | 7.4% | 13.2% (7%) | 13.2% (7%) | 13.2% (7%) |
+
+**What this shows:**
+- **Small combos are cheaper on Ordo.** Under $10, where 47% of Kalshi's combo purchases are, a $2,000 pool beat Kalshi's price on about 80% of purchases. Kalshi's cost is mostly its taker fee: about 5 of its 6.8 points. Its market makers' price sits only 1.9% above fair.
+- **Big combos are cheaper on Kalshi.** Tickets of $25 and up are 29% of purchases but 84% of the money. On those a $2,000 pool charges twice Kalshi's cost, and it can't take them in full: it filled under half of the $25–50 tickets and almost none above $50. Depth moves the line. A $10,000 pool is cheaper than Kalshi up to about $50.
+- **In play, Kalshi is cheaper at $2,000.** Kalshi's combos trade in play too. On in-play tickets under $25 Kalshi cost 5.3% and a $2,000 pool 8.9%, because Ordo's live fee is higher. Only at $10,000 does Ordo come in lower (4.9%).
+- **Kalshi's combo prices are as accurate as Ordo's.** Take the first purchase of each combo. Ordo's fair price expected 179.3 winners and 179 won. Kalshi's price without its fee expected 183.9. By Brier score, Kalshi's price without the fee scores 0.1792, Ordo's fair price 0.1808, and multiplying the leg prices 0.1857. Kalshi's market makers do price the correlation. Ordo's joint pricing beats multiplying leg prices, but it is not more accurate than Kalshi's combos.
+
+**What it doesn't show:**
+- **Only purchases that happened.** We see the combos where a Kalshi market maker quoted and the bettor accepted. Requests that got no quote, or a quote the bettor refused, aren't in the data. Ordo quotes every combo, so this favours Kalshi.
+- **Ordo's side is modelled.** Each purchase is priced on a fresh pool with no other bets and no pause. Ordo's cost over fair is its fees and price impact by construction, because the fair price is Ordo's own model.
+- **One sample.** It covers 101 games, mostly NFL, and the ten busiest combos hold 39% of the money.
+
+**What follows from it.** Ordo can't claim to be cheaper than Kalshi's combos. It can claim to be cheaper for small combos, with an instant price on any combo, including the ones no market maker quotes. Bigger tickets need deeper pools, which is the case for outside LPs (claim 1). In play, the live fee prices small combos above Kalshi's at today's pool size.
+
 ## Reproduce it
 
 ```bash
 pnpm --filter @predictorial/backtest fetch -- --from 2026-10-01 --to 2026-12-04   # Kalshi data, cached on disk
 pnpm --filter @predictorial/backtest run -- --seeds 3 --out ../../docs/backtest.md --json ../../app/public/backtest.json
 pnpm --filter @predictorial/backtest test
+pnpm --filter @predictorial/backtest combos -- --deposit 2000   # Kalshi combo purchases against Ordo; --deposit 5000, 10000
 ```
 
 ```bash
