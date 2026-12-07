@@ -61,7 +61,8 @@ comparisons use synthetic matches, see [Results](#results)):
 - Joint pricing beats multiplying leg prices: Brier 0.1353 vs 0.1402, calibration error 0.004 vs 0.027.
 - One vault needs 4.8x less capital than backing every bet on its own.
 - 0 solvency breaks in 25,000 onchain fuzz steps and 360,000 model actions.
-- LPs made +1.78% of their deposit per pool in a back-test on 974 real NBA, NHL and NFL games from Kalshi (simulated bettors, Kalshi arbitrage on); traders who know where Kalshi's price is going still beat the pool ([docs/proof.md](docs/proof.md)). There is no live LP track record yet.
+- Cheaper than Kalshi's own combos: priced against 17,566 real Kalshi combo purchases, Ordo charges less on every 2-pick ticket up to $50, before kickoff and in play, wherever the pool has room (in play under $10 it's level). Sportsbooks hold 10–20%+ on parlays; Ordo's bettors pay about 5% over fair ([docs/proof.md](docs/proof.md)).
+- LPs made +0.80% of their deposit per pool in a back-test on 974 real NBA, NHL and NFL games from Kalshi (simulated bettors, Kalshi arbitrage on); half of pools lose, and traders who know where Kalshi's price is going still beat the pool ([docs/proof.md](docs/proof.md)). There is no live LP track record yet.
 
 ## How it gets used
 
@@ -74,8 +75,9 @@ comparisons use synthetic matches, see [Results](#results)):
    keeps it priced. Nobody has to create markets or quote combos by hand.
 3. **LPs earn the fees with a bounded risk.** The vault's worst case is
    capped on every trade and prices follow Kalshi. In the back-test on real
-   games LPs made +1.78% per pool against Kalshi arbitrage and correlation
-   sharps, and lost about 2% against traders who know Kalshi's next move
+   games LPs made +0.80% per pool against Kalshi arbitrage and correlation
+   sharps, at prices below Kalshi's combos, and lost about 3% against traders
+   who know Kalshi's next move
    ([docs/proof.md](docs/proof.md)). Today the operator is the only LP.
 4. **Apps route bets and get paid.** Any wallet, bot or site can quote a
    combo through the indexer's `/quote` and send it with its own token
@@ -104,15 +106,20 @@ on this repo.
 - A bet is any set of states. Buying `x` shares of a set with price `P` costs
   `b · ln(1 − P + P·e^(x/b))` and pays $1 a share if the realized state is in
   the set.
-- Depth starts at `b0 = 5 · deposit / ln(1/p_min)` and shrinks with
-  `√(time to kickoff)` toward 35% of `b0`, so late flow moves prices more.
+- Depth is `b0 = 20 · deposit / ln(1/p_min)`. The program can shrink it with
+  `√(time to kickoff)` toward a floor; new pools set the floor at 100%, so
+  depth holds until trading ends (see the pricing sweep in
+  [docs/proof.md](docs/proof.md)).
+- Fees: 2.5% of the stake, plus a size fee of 25% × shares / b (at most 6.25%
+  on the largest bet), plus up to 5% on a bet that adds to an outcome the vault
+  owes more than 98% of its limit on.
 - Guards on every trade: slippage limit, size ≤ 0.25 b, exposure ≤ 35% of
   vault cash on any state, $1 minimum, and the vault must always cover the
   worst valid state.
 - In play: when the keeper turns a cluster live (`set_live`), trading runs
   past kickoff until the live window ends. Every in-play trade needs a price
-  the keeper stamped in the last 20 seconds and betting not paused, and pays
-  an extra live fee.
+  the keeper stamped in the last 20 seconds and betting not paused. The
+  program supports an extra live fee; the keeper sets it to zero.
 - Hedging: when the largest payout reaches 60% of vault cash, the keeper buys
   one-pick YES/NO tokens for the exposed outcome (`hedge`). The tokens lower
   the liability on the outcomes they cover and cash by their cost, so every

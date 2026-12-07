@@ -30,7 +30,9 @@ export interface LiveConfig {
 }
 
 export const LIVE_DEFAULTS: LiveConfig = {
-  feeBps: 100,
+  // No extra in-play fee: in-play bets already pay the pool's fee, and the
+  // pricing sweep found an extra one priced small combos above Kalshi's.
+  feeBps: 0,
   maxStale: 20,
   heartbeat: 6,
   jump: 0.08,

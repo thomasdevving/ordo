@@ -26,7 +26,8 @@ schedule and settle from Kalshi results.
 - In-play cycle tested end to end on devnet: reprice, pause, stale price, cash-out, settlement, payout.
 - Joint pricing is better calibrated than multiplying legs (0.004 vs 0.027 calibration error).
 - One vault needs 4.8x less capital than backing every bet separately; 0 solvency breaks in 25,000 onchain fuzz steps.
-- Back-test on 974 real Kalshi games: LPs +1.78% per pool with Kalshi arbitrage on, joint combo prices better calibrated than multiplied singles over 20,544 combos, and traders who know the real correlations lose; traders who know Kalshi's next move still win ([proof.md](proof.md)).
+- Cheaper than Kalshi's combos: priced against 17,566 real Kalshi combo purchases, Ordo costs less on every 2-pick ticket up to $50, before kickoff and in play, wherever the pool has room. Sportsbooks hold 10–20%+ on parlays ([proof.md](proof.md)).
+- Back-test on 974 real Kalshi games at those prices: LPs +0.80% per pool with Kalshi arbitrage on, joint combo prices better calibrated than multiplied singles over 20,544 combos, and traders who know the real correlations break even; traders who know Kalshi's next move still win ([proof.md](proof.md)).
 - A partner app routed a bet on devnet and was paid its fee share in the same transaction ([integrate.md](integrate.md)).
 - Bettors are simulated, not live. The operator is the only LP so far, game results are proposed by the operator's key, and there is no external audit ([status.md](status.md), [security.md](security.md)).
 

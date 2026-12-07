@@ -108,7 +108,8 @@ export function summarize(results: GameResult[]) {
       const bets = sum(b.map((x) => x.bets));
       const clipped: Record<string, number> = {};
       for (const x of b) for (const [why, n] of Object.entries(x.clipped)) clipped[why] = (clipped[why] ?? 0) + n;
-      return [k, { bets, paid, payout, pnl: payout - paid, roi: paid ? (payout - paid) / paid : 0, fill: sum(b.map((x) => x.asked)) ? sum(b.map((x) => x.filled)) / sum(b.map((x) => x.asked)) : 0, clipped }];
+      const fair = sum(b.map((x) => x.fair ?? 0));
+      return [k, { bets, paid, payout, pnl: payout - paid, roi: paid ? (payout - paid) / paid : 0, cost: fair ? paid / fair - 1 : 0, fill: sum(b.map((x) => x.asked)) ? sum(b.map((x) => x.filled)) / sum(b.map((x) => x.asked)) : 0, clipped }];
     }),
   );
   return {

@@ -119,7 +119,7 @@ describe("trades", () => {
       const f = liquidityAt(c.b0, c.openTime, c.closeTime, s.now, c.params.betaMinBps);
       expect(Math.abs(Number(programLiquidity(c, s.now)) - f)).toBeLessThan(2);
     }
-    expect(programLiquidity(sim.cluster, KICKOFF)).toBe((sim.cluster.b0 * 3500n) / 10_000n);
+    expect(programLiquidity(sim.cluster, KICKOFF)).toBe((sim.cluster.b0 * BigInt(sim.cluster.params.betaMinBps)) / 10_000n);
   });
 });
 

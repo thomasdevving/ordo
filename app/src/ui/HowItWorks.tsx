@@ -77,7 +77,7 @@ export function HowItWorks({ sim, selection, onSelection, onRestart }: Props) {
         </section>
       </div>
       <p className="fine">
-        Quotes use the SDK's exact mirror of the onchain fill: LMSR cost, a 2.5% fee plus a size fee capped at 10%, an exposure surcharge, at most 25% of depth per bet and a 35% exposure cap. Source:{" "}
+        Quotes use the SDK's exact mirror of the onchain fill: LMSR cost, a 2.5% fee plus a size fee of up to 6.25%, a surcharge of up to 5% near the exposure cap, at most 25% of depth per bet and a 35% exposure cap. Source:{" "}
         <a href="https://github.com/thomasdevving/ordo" target="_blank" rel="noreferrer">
           github.com/thomasdevving/ordo
         </a>

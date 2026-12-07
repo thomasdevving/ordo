@@ -7,7 +7,7 @@ Everything here runs on Solana devnet with test USDC today.
 ## What you get
 
 - **A price for any combo, always.** No market maker has to answer a request, so a 4-pick combo prices as fast as a single pick and never comes back "no quote". The price is the pool's own on-chain table, and the quote is the program's fill.
-- **10% of the fee on every bet you route.** The pool charges 2.5% plus a size fee (1% more in play). The program sends 80% of it to the pool's LPs and 20% to the protocol, and half of the protocol's share goes to you. On a $5 two-pick combo that is about 1.3¢.
+- **10% of the fee on every bet you route.** The pool charges 2.5% plus a size fee that grows with the bet. The program sends 80% of it to the pool's LPs and 20% to the protocol, and half of the protocol's share goes to you. On a $5 two-pick combo that is about 1.3¢.
 - **The same limits for your users as for anyone.** The most a combo takes comes from the pool's size and what it already owes on those outcomes, never from who is betting. `/quote` returns that number, so you can show it.
 - **Settlement anyone can check.** Results come from Kalshi through result ledgers on Solana; `/clusters/{pool}/settlement` lists every transaction.
 

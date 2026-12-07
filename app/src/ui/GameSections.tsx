@@ -503,7 +503,7 @@ export function RulesSection({ market, labels }: { market: Market; labels: strin
         </div>
         <div>
           <dt>Fees</dt>
-          <dd>2.5% of each bet, plus a size fee on large bets, at most 10% in all; an extra surcharge applies when a bet adds to an outcome the vault is already heavily exposed to. A slip copied from another bettor's link pays them part of the fee. The exact fee shows in the slip before you sign.</dd>
+          <dd>2.5% of each bet, plus a size fee that grows with the bet: a fraction of a percent on a small bet, at most 6.25% on the largest bet the pool takes. Up to 5% more applies when a bet adds to an outcome the vault already owes close to its limit. In-play bets pay the same. A slip copied from another bettor's link pays them part of the fee. The exact fee shows in the slip before you sign.</dd>
         </div>
         <div>
           <dt>Limits</dt>

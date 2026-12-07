@@ -255,7 +255,7 @@ export function Proof() {
             <b>Real bettors.</b> The back-test's bettors are a model, and devnet's bets are mostly our own tests. The volume rows show how much the LP result depends on flow.
           </li>
           <li>
-            <b>Informed traders.</b> A pool that tracks Kalshi gives Kalshi's price to everyone, including someone who knows the next move; with news traders active, LPs lose about 2% per pool. Fees and size caps are the defence, and they aren't enough yet.
+            <b>Informed traders.</b> A pool that tracks Kalshi gives Kalshi's price to everyone, including someone who knows the next move; with news traders active, LPs lose about 3% per pool. Fees, the surcharge near the exposure limit and size caps are the defence, and they aren't enough yet.
           </li>
           <li>
             <b>Partners.</b> One routed bet shows the plumbing works; it takes another app sending bets of its own to show anyone wants it.

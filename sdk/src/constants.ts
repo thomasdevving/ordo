@@ -72,17 +72,26 @@ export interface ClusterParams {
   minTrade: bigint;
 }
 
-/** Values chosen by the v0.3 back-test. */
+/**
+ * Values chosen by the pricing sweep of 6 December 2026 (services/backtest
+ * `sweep`). Kalshi's real combo purchases were priced on back-test pools
+ * loaded with simulated flow, and these are the settings that undercut
+ * Kalshi's price on 2-pick combos up to $50, before kickoff and in play,
+ * while LPs still earn and hold up best against informed traders. Deep pools
+ * with no liquidity decay keep bets cheap; the size fee charges large bets,
+ * and a surcharge near the exposure limit charges flow that piles onto one
+ * outcome.
+ */
 export const DEFAULT_PARAMS: ClusterParams = {
   baseFeeBps: 250,
-  sizeFeeBps: 500,
-  feeCapBps: 1000,
-  surchargeMaxBps: 250,
-  surchargeStartBps: 5000,
+  sizeFeeBps: 2500,
+  feeCapBps: 2000,
+  surchargeMaxBps: 500,
+  surchargeStartBps: 9800,
   exposureLimitBps: 3500,
   maxTradeBBps: 2500,
-  betaMinBps: 3500,
-  depthMult: 5,
+  betaMinBps: 10_000,
+  depthMult: 20,
   maxBaseMoveBps: 2000,
   pMinPpm: 1000,
   minTrade: USDC,

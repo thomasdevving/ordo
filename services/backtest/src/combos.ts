@@ -1,7 +1,7 @@
 // What bettors paid for real Kalshi combos on our games, next to what Ordo
 // would have charged for the same picks at the same moment.
 //
-//   pnpm --filter @predictorial/backtest combos [--data data/games-....json] [--json out.json]
+//   pnpm --filter @predictorial/backtest combos [--data data/games-....json] [--json out.json] [--deposit 2000] [--loaded]
 //
 // 1. Scans Kalshi's combo markets (the cross-category collection and the older
 //    single-game ones) that closed in the dataset's range, keeping those whose
@@ -16,13 +16,13 @@
 //    settle on Kalshi's official outcome.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { OutcomeSet, quoteTrade, setPrice, statePrices, type Cluster, type LiveMarket } from "@predictorial/sdk";
+import { OutcomeSet, quoteTrade, setPrice, statePrices, type Cluster, type ClusterParams, type LiveMarket } from "@predictorial/sdk";
 import { fitToMids, LIVE_DEFAULTS } from "@predictorial/keeper/live";
 import { mean, quantile, sum } from "./analysis";
 import { realizedState, type GameData } from "./game";
 import { DATA_DIR, kalshi } from "./kalshi";
 import { latestData } from "./run";
-import { midsAt, openCluster } from "./sim";
+import { BASE, midsAt, openCluster, simulate, type Probe } from "./sim";
 
 const arg = (name: string, fallback: string) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -37,7 +37,7 @@ let pages = 0;
 type Leg = { event_ticker: string; market_ticker: string; side: "yes" | "no" };
 type RawMarket = { ticker: string; mve_selected_legs?: Leg[]; volume_fp?: string; result?: string };
 export type ComboMarket = { ticker: string; event: string; legs: { leg: number; yes: boolean }[]; result: string };
-type Trade = { created_time: string; yes_price_dollars: string; count_fp: string; taker_side: "yes" | "no" };
+export type Trade = { created_time: string; yes_price_dollars: string; count_fp: string; taker_side: "yes" | "no" };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Kalshi rate-limits public reads; space requests out across all workers. */
@@ -134,19 +134,25 @@ export interface Row {
   won: boolean;
 }
 
-export function priceRow(g: GameData, m: ComboMarket, t: Trade, deposit = 2_000): Row | null {
+export interface Pricing {
+  deposit: number;
+  params?: Partial<ClusterParams>;
+  liveFeeBps?: number;
+}
+
+export function priceRow(g: GameData, m: ComboMarket, t: Trade, pricing: Pricing = { deposit: 2_000 }): Row | null {
   if (t.taker_side !== "yes") return null;
   const now = Math.floor(Date.parse(t.created_time) / 1000);
   if (now < g.open || now >= g.end) return null;
   const mids = midsAt(g, now);
   if (mids.some((x) => x === null || x <= 0.01 || x >= 0.99)) return null;
   const k = g.legs.length;
-  const base = openCluster(g, deposit);
+  const base = openCluster(g, pricing.deposit, pricing.params);
   const fitted = fitToMids(base.base, base.valid, k, mids as number[], base.params.pMinPpm);
   const inPlay = now >= g.kickoff;
   const c: Cluster = { ...base, base: fitted.slice(0, base.numStates), live: inPlay };
   const live: LiveMarket | null = inPlay
-    ? { cluster: c.creator, liveUntil: g.end, freshAt: now, maxStale: LIVE_DEFAULTS.maxStale, liveFeeBps: LIVE_DEFAULTS.feeBps, suspended: false }
+    ? { cluster: c.creator, liveUntil: g.end, freshAt: now, maxStale: LIVE_DEFAULTS.maxStale, liveFeeBps: pricing.liveFeeBps ?? LIVE_DEFAULTS.feeBps, suspended: false }
     : null;
   const cond: Record<number, boolean> = {};
   for (const l of m.legs) cond[l.leg] = l.yes;
@@ -171,6 +177,89 @@ export function priceRow(g: GameData, m: ComboMarket, t: Trade, deposit = 2_000)
     fair,
     multiplied: m.legs.reduce((a, l) => a * (l.yes ? mids[l.leg]! : 1 - mids[l.leg]!), 1),
     won: set.contains(realizedState(g)),
+  };
+}
+
+/**
+ * The same purchases priced on a loaded pool: the back-test's production flow
+ * runs over each game and every purchase is quoted, not filled, on the pool as
+ * it stands at that moment, with what earlier bets left behind (exposure,
+ * surcharge, lean). One row per purchase and seed; every seed weighs the same,
+ * so shares and markups are unaffected and counts are seeds times purchases.
+ */
+export function priceLoaded(purchases: Purchase[], pricing: Pricing & { vaultFeeBps?: number }, seeds = 3): Row[] {
+  const byGame = new Map<string, { row: Row; p: Purchase }[]>();
+  for (const p of purchases) {
+    const row = priceRow(p.g, p.m, p.t, pricing);
+    if (!row) continue;
+    const list = byGame.get(p.g.event) ?? [];
+    list.push({ row, p });
+    byGame.set(p.g.event, list);
+  }
+  const rows: Row[] = [];
+  for (const list of byGame.values()) {
+    const g = list[0].p.g;
+    const valid = OutcomeSet.fromHex(g.valid);
+    for (let seed = 1; seed <= seeds; seed++) {
+      const probes: Probe[] = list.map(({ row, p }) => {
+        const cond: Record<number, boolean> = {};
+        for (const l of p.m.legs) cond[l.leg] = l.yes;
+        return { t: row.time, set: OutcomeSet.combo(g.legs.length, cond, valid), shares: row.contracts * 1_000_000 };
+      });
+      simulate(g, { ...BASE, name: "production", seed, deposit: pricing.deposit, params: pricing.params, liveFeeBps: pricing.liveFeeBps, vaultFeeBps: pricing.vaultFeeBps, probes });
+      list.forEach(({ row }, i) => {
+        const o = probes[i].out;
+        rows.push({ ...row, ordo: o ? o.avgPrice : null, ordoFill: o ? o.fill : 0 });
+      });
+    }
+  }
+  return rows;
+}
+
+export const BUCKETS: [string, number][] = [
+  ["<10", 10],
+  ["10-25", 25],
+  ["25-50", 50],
+  ["50-100", 100],
+  ["100-250", 250],
+  ["250+", Infinity],
+];
+
+/** Ordo against Kalshi on the same purchases. Markups are over fair, stake-weighted, on what Ordo would fill. */
+export function versusKalshi(rows: Row[]) {
+  const stake = (r: Row) => r.kalshi * r.contracts;
+  const group = (rs: Row[]) => {
+    const q = rs.filter((r) => r.ordo !== null);
+    const filled = (r: Row) => r.contracts * r.ordoFill;
+    const fair = q.reduce((a, r) => a + r.fair * filled(r), 0);
+    const kFair = rs.reduce((a, r) => a + r.fair * r.contracts, 0);
+    return {
+      n: rs.length,
+      kalshi: rs.reduce((a, r) => a + stake(r), 0) / kFair - 1,
+      ordo: fair ? q.reduce((a, r) => a + r.ordo! * filled(r), 0) / fair - 1 : NaN,
+      cheaper: q.length ? q.filter((r) => r.ordo! < r.kalshi).length / rs.length : 0,
+      full: rs.filter((r) => r.ordoFill > 0.999).length / Math.max(1, rs.length),
+    };
+  };
+  const inBucket = (rs: Row[]) =>
+    Object.fromEntries(BUCKETS.map(([name, hi], i) => [name, group(rs.filter((r) => stake(r) < hi && stake(r) >= (i ? BUCKETS[i - 1][1] : 0)))]));
+  const buckets = inBucket(rows);
+  // Largest ticket size up to which Ordo is cheaper in every bucket.
+  let beatsUpTo = 0;
+  for (const [name, hi] of BUCKETS) {
+    const b = buckets[name];
+    if (b.ordo < b.kalshi) beatsUpTo = hi;
+    else break;
+  }
+  const small = rows.filter((r) => stake(r) < 50);
+  return {
+    buckets,
+    pre: inBucket(rows.filter((r) => !r.inPlay)),
+    live: inBucket(rows.filter((r) => r.inPlay)),
+    beatsUpTo,
+    all: group(rows),
+    preUnder50: group(small.filter((r) => !r.inPlay)),
+    liveUnder50: group(small.filter((r) => r.inPlay)),
   };
 }
 
@@ -211,9 +300,14 @@ export function summarizeRows(rows: Row[]) {
   };
 }
 
-async function main() {
-  const dataFile = arg("data", latestData());
-  const deposit = Number(arg("deposit", "2000"));
+export interface Purchase {
+  g: GameData;
+  m: ComboMarket;
+  t: Trade;
+}
+
+/** Every trade on Kalshi combos whose picks are all legs of one dataset game. */
+export async function loadPurchases(dataFile: string, every: number) {
   const data = JSON.parse(readFileSync(dataFile, "utf8")) as { from: string; to: string; games: GameData[] };
   const games = new Map(data.games.map((g) => [g.event, g]));
   const legIndex = new Map<string, { event: string; leg: number }>();
@@ -223,7 +317,6 @@ async function main() {
   // cross-category collection is scanned on every `--every`-th game night
   // only, over the hours when that night's games settle. The older
   // single-game collections are small and scanned in full.
-  const every = Number(arg("every", "8"));
   const nights = new Map<number, GameData[]>();
   for (const g of data.games) {
     const night = Math.floor((g.kickoff - 10 * 3600) / 86_400);
@@ -248,18 +341,27 @@ async function main() {
   const markets = [...new Map(found.map((m) => [m.ticker, m])).values()];
   console.log(`${markets.length} combo markets on dataset games`);
 
-  const rows: Row[] = [];
-  let tradesSeen = 0;
+  const purchases: Purchase[] = [];
   done = 0;
   await pool(markets, 4, async (m) => {
     const g = games.get(m.event)!;
-    for (const t of await trades(m.ticker)) {
-      tradesSeen++;
-      const r = priceRow(g, m, t, deposit);
-      if (r) rows.push(r);
-    }
+    for (const t of await trades(m.ticker)) purchases.push({ g, m, t });
     if (++done % 500 === 0) console.log(`trades for ${done}/${markets.length} markets`);
   });
+  return { data, markets, purchases };
+}
+
+async function main() {
+  const deposit = Number(arg("deposit", "2000"));
+  const { data, markets, purchases } = await loadPurchases(arg("data", latestData()), Number(arg("every", "8")));
+  const tradesSeen = purchases.length;
+  const rows: Row[] = [];
+  for (const { g, m, t } of purchases) {
+    const r = priceRow(g, m, t, { deposit });
+    if (r) rows.push(r);
+  }
+  // --loaded: the same purchases quoted on pools carrying the back-test's production flow.
+  const loaded = process.argv.includes("--loaded") ? versusKalshi(priceLoaded(purchases, { deposit }, 3)) : undefined;
   console.log(`${tradesSeen} trades, ${rows.length} bettor buys priced`);
 
   const by = (key: (r: Row) => string) => {
@@ -282,6 +384,8 @@ async function main() {
     byTime: by((r) => (r.inPlay ? "in play" : "before kickoff")),
     byLeague: by((r) => r.league),
     byStake: by(stakeBucket),
+    fresh: versusKalshi(rows),
+    loaded,
   };
   const json = arg("json", join(DATA_DIR, "combos.json"));
   writeFileSync(json, JSON.stringify(out, null, 2));

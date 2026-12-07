@@ -17,6 +17,7 @@ import {
   toBaseVector,
   tradingEnd,
   type Cluster,
+  type ClusterParams,
   type LiveMarket,
   type Quote,
 } from "@predictorial/sdk";
@@ -57,7 +58,27 @@ export interface Scenario {
   correlation: boolean;
   /** Share of games where an insider knows the result before kickoff. */
   insider: number;
+  /** Pool parameters that differ from the SDK's defaults. */
+  params?: Partial<ClusterParams>;
+  /** In-play fee, when it differs from the keeper's default. */
+  liveFeeBps?: number;
+  /** LPs' share of every fee (the config's vault_fee_bps); production 8,000. */
+  vaultFeeBps?: number;
+  /**
+   * Outside bets to quote, not fill, on the pool as it stands at their time
+   * (Kalshi's real combo purchases, say). The result is written into `out`.
+   */
+  probes?: Probe[];
   seed: number;
+}
+
+export interface Probe {
+  t: number;
+  set: OutcomeSet;
+  shares: number;
+  out?: { avgPrice: number; fill: number; before: number } | null;
+  /** Why the pool refused or cut it down, if it did. */
+  why?: string;
 }
 
 export const BASE: Omit<Scenario, "name" | "seed"> = {
@@ -86,6 +107,8 @@ export interface Book {
   /** Shares asked for and shares filled. */
   asked: number;
   filled: number;
+  /** Value of the filled shares at the pool's price before each bet: paid / fair - 1 is the cost over fair. */
+  fair: number;
 }
 
 export interface GameResult {
@@ -103,6 +126,13 @@ export interface GameResult {
   inPlayMinutes: number;
   pausedMinutes: number;
   traders: Record<TraderKind, Book>;
+  /** Recreational fills by "legs|stake bucket|pre or live": paid and fair value, USDC. */
+  recDetail: Record<string, { paid: number; fair: number; n: number }>;
+}
+
+/** Ticket-size buckets used to compare with Kalshi's combo purchases. */
+export function stakeBucket(usdc: number): string {
+  return usdc < 10 ? "<10" : usdc < 25 ? "10-25" : usdc < 50 ? "25-50" : usdc < 100 ? "50-100" : usdc < 250 ? "100-250" : "250+";
 }
 
 /** Correlation adjustment learned from other games: realized / predicted frequency per state. */
@@ -119,13 +149,14 @@ export function rng(seed: number) {
   };
 }
 
-const newBook = (): Book => ({ paid: 0, payout: 0, fees: 0, bets: 0, clipped: {}, asked: 0, filled: 0 });
+const newBook = (): Book => ({ paid: 0, payout: 0, fees: 0, bets: 0, clipped: {}, asked: 0, filled: 0, fair: 0 });
 
-export function openCluster(g: GameData, deposit: number): Cluster {
+export function openCluster(g: GameData, deposit: number, overrides: Partial<ClusterParams> = {}): Cluster {
+  const params: ClusterParams = { ...DEFAULT_PARAMS, ...overrides };
   const k = g.legs.length;
   const n = 1 << k;
   const valid = OutcomeSet.fromHex(g.valid);
-  const base = toBaseVector(applyFloor(g.probs, valid, DEFAULT_PARAMS.pMinPpm / 1e6), valid).slice(0, n);
+  const base = toBaseVector(applyFloor(g.probs, valid, params.pMinPpm / 1e6), valid).slice(0, n);
   const cash = BigInt(deposit * USDC);
   const nil = "11111111111111111111111111111111" as Cluster["creator"];
   return {
@@ -139,7 +170,7 @@ export function openCluster(g: GameData, deposit: number): Cluster {
     base,
     liability: Array(n).fill(0n),
     lean: Array(n).fill(0n),
-    b0: BigInt(Math.floor(openingLiquidity(deposit * USDC, DEFAULT_PARAMS.depthMult, DEFAULT_PARAMS.pMinPpm))),
+    b0: BigInt(Math.floor(openingLiquidity(deposit * USDC, params.depthMult, params.pMinPpm))),
     openTime: g.open,
     closeTime: g.kickoff,
     resolvedAt: 0,
@@ -154,7 +185,7 @@ export function openCluster(g: GameData, deposit: number): Cluster {
     reserved: 0n,
     volume: 0n,
     tradeCount: 0n,
-    params: DEFAULT_PARAMS,
+    params,
     realizedState: 0,
     numLegs: k,
     numStates: n,
@@ -198,7 +229,8 @@ function candidateSets(k: number, valid: OutcomeSet): OutcomeSet[] {
 export function simulate(g: GameData, sc: Scenario, lift: Lift | null = null): GameResult {
   const rand = rng(sc.seed ^ hash(g.event));
   const k = g.legs.length;
-  let c = openCluster(g, sc.deposit);
+  let c = openCluster(g, sc.deposit, sc.params);
+  const liveFeeBps = sc.liveFeeBps ?? LIVE_DEFAULTS.feeBps;
   let live = null as LiveMarket | null;
   let memo: LiveMemo = { mids: undefined, unsettledAt: undefined } as LiveMemo;
   const sets = candidateSets(k, c.valid);
@@ -225,6 +257,7 @@ export function simulate(g: GameData, sc: Scenario, lift: Lift | null = null): G
       byAmount: req.shares === undefined,
       now,
       live: liveQuoteFor(now),
+      vaultFeeBps: sc.vaultFeeBps,
     });
     book.bets++;
     const askedShares = req.shares ?? (req.stake! * USDC) / Math.max(0.01, setPrice(statePrices(c.base, c.lean, c.valid), set));
@@ -237,6 +270,7 @@ export function simulate(g: GameData, sc: Scenario, lift: Lift | null = null): G
     if (q.clippedBy) book.clipped[q.clippedBy] = (book.clipped[q.clippedBy] ?? 0) + 1;
     c = applyQuote(c, set, q);
     book.filled += Number(q.shares);
+    book.fair += q.priceBefore * Number(q.shares);
     book.paid += Number(q.total);
     book.fees += Number(q.fee.total);
     protocolFees += Number(q.fee.protocol + q.fee.integrator);
@@ -285,7 +319,8 @@ export function simulate(g: GameData, sc: Scenario, lift: Lift | null = null): G
   };
 
   // ---- recreational flow, planned up front
-  const recBets: { t: number; stake: number; set: OutcomeSet }[] = [];
+  const recBets: { t: number; stake: number; set: OutcomeSet; legs: number }[] = [];
+  const recDetail: GameResult["recDetail"] = {};
   const meanStake = 14;
   const nRec = poisson(rand, sc.recVolume / meanStake);
   const legsWanted = [1, 2, 2, 2, 3, 3, 3, 4, 4, 5];
@@ -301,7 +336,7 @@ export function simulate(g: GameData, sc: Scenario, lift: Lift | null = null): G
     for (const leg of legs) cond[leg] = rand() < 0.58;
     const set = OutcomeSet.combo(k, cond, c.valid);
     if (set.isEmpty() || c.valid.andNot(set).isEmpty()) continue;
-    recBets.push({ t, stake, set });
+    recBets.push({ t, stake, set, legs: m });
   }
   recBets.sort((a, b) => a.t - b.t);
   let nextRec = 0;
@@ -318,6 +353,8 @@ export function simulate(g: GameData, sc: Scenario, lift: Lift | null = null): G
   for (let t = g.open; t < near; t += 3600) ticks.push(t);
   for (let t = near; t <= g.end; t += POLL) ticks.push(t);
 
+  const probes = [...(sc.probes ?? [])].sort((a, b) => a.t - b.t);
+  let nextProbe = 0;
   for (let ti = 0; ti < ticks.length; ti++) {
     const t = ticks[ti];
     const dt = (ticks[ti + 1] ?? t + POLL) - t;
@@ -332,7 +369,7 @@ export function simulate(g: GameData, sc: Scenario, lift: Lift | null = null): G
       memo = next;
       if (plan.kind === "enable") {
         c = { ...c, live: true };
-        live = { cluster: c.creator, liveUntil: plan.liveUntil, freshAt: t, maxStale: LIVE_DEFAULTS.maxStale, liveFeeBps: LIVE_DEFAULTS.feeBps, suspended: false };
+        live = { cluster: c.creator, liveUntil: plan.liveUntil, freshAt: t, maxStale: LIVE_DEFAULTS.maxStale, liveFeeBps, suspended: false };
       } else if (plan.kind === "tick" && live) {
         if (plan.base) c = { ...c, base: plan.base.slice(0, c.numStates) };
         const was: LiveMarket = live;
@@ -353,10 +390,25 @@ export function simulate(g: GameData, sc: Scenario, lift: Lift | null = null): G
       if (live?.suspended) pausedMinutes += dt / 60;
     }
 
+    // Outside bets due by now: quoted on the pool as it is, never filled.
+    while (nextProbe < probes.length && probes[nextProbe].t <= t) {
+      const pr = probes[nextProbe++];
+      const q = quoteTrade(c, { set: pr.set, side: "buy", quantity: BigInt(Math.floor(pr.shares)), byAmount: false, now: t, live: liveQuoteFor(t), vaultFeeBps: sc.vaultFeeBps });
+      pr.out = q.ok && q.shares > 0n ? { avgPrice: Number(q.total) / Number(q.shares), fill: Number(q.shares) / pr.shares, before: q.priceBefore } : null;
+      pr.why = q.ok ? q.clippedBy : q.reason;
+    }
+
     // Recreational bets due by now.
     while (nextRec < recBets.length && recBets[nextRec].t <= t) {
       const r = recBets[nextRec++];
-      trade("recreational", r.set, t, { stake: r.stake / 1.04 });
+      const q = trade("recreational", r.set, t, { stake: r.stake / 1.04 });
+      if (q) {
+        const key = `${r.legs}|${stakeBucket(r.stake)}|${t >= g.kickoff ? "live" : "pre"}`;
+        const d = (recDetail[key] ??= { paid: 0, fair: 0, n: 0 });
+        d.paid += Number(q.total) / USDC;
+        d.fair += (q.priceBefore * Number(q.shares)) / USDC;
+        d.n++;
+      }
     }
 
     if (minuteMark && mids.every((m) => m !== null)) {
@@ -405,7 +457,7 @@ export function simulate(g: GameData, sc: Scenario, lift: Lift | null = null): G
   // ---- settle on the real result
   for (const p of positions) if (p.set.contains(wStar)) books[p.kind].payout += Number(p.shares);
   const lpPnl = Number(c.cash - c.liability[wStar]) - sc.deposit * USDC;
-  const scale = (b: Book): Book => ({ ...b, paid: b.paid / USDC, payout: b.payout / USDC, fees: b.fees / USDC, asked: b.asked / USDC, filled: b.filled / USDC });
+  const scale = (b: Book): Book => ({ ...b, paid: b.paid / USDC, payout: b.payout / USDC, fees: b.fees / USDC, asked: b.asked / USDC, filled: b.filled / USDC, fair: b.fair / USDC });
   return {
     event: g.event,
     league: g.league,
@@ -419,6 +471,7 @@ export function simulate(g: GameData, sc: Scenario, lift: Lift | null = null): G
     inPlayMinutes,
     pausedMinutes,
     traders: Object.fromEntries(Object.entries(books).map(([kind, b]) => [kind, scale(b)])) as Record<TraderKind, Book>,
+    recDetail,
   };
 }
 

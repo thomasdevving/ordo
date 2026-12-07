@@ -7,7 +7,8 @@
     "run": "tsx src/run.ts",
     "typecheck": "tsc --noEmit -p .",
     "test": "vitest run",
-    "combos": "tsx src/combos.ts"
+    "combos": "tsx src/combos.ts",
+    "sweep": "tsx src/sweep.ts"
   },
   "dependencies": {
     "@predictorial/keeper": "workspace:*",

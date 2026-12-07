@@ -1,6 +1,6 @@
 # LP back-test on real Kalshi games
 
-Every NBA, NHL and NFL game Kalshi settled between 2026-10-01 and 2026-12-04 that the lister could have opened a pool for: 974 games (NHL 451, NFL 131, NBA 392). Each scenario runs every game 3 times with different bettor draws. Generated 2026-12-05 01:09 UTC by `pnpm --filter @predictorial/backtest run`.
+Every NBA, NHL and NFL game Kalshi settled between 2026-10-01 and 2026-12-04 that the lister could have opened a pool for: 974 games (NHL 451, NFL 131, NBA 392). Each scenario runs every game 3 times with different bettor draws. Generated 2026-12-06 02:21 UTC by `pnpm --filter @predictorial/backtest run`.
 
 **Real:** each game's pool is the one the lister builds (its own code, fed Kalshi's prices at the hour it would have listed); prices move with Kalshi's recorded price history, hourly before the game and by the minute in play; legs settle on Kalshi's official results. Every fill, fee and limit is the SDK's mirror of the on-chain program, and the keeper's repricing (before and during the game), pause rules and hedging are the production keeper's own functions.
 
@@ -14,21 +14,21 @@ LP return is the vault's profit at settlement over the $2,000 deposit (unless th
 
 | Scenario | LP return / pool | Median | Pools losing | Worst pool | 5th percentile | Bets filled (stake) | Protocol fees / pool |
 |---|---|---|---|---|---|---|---|
-| Production settings | +1.78% ± 0.17 | +1.57% | 45% | -25.4% | -12.3% | $817 | $6.52 |
-| Keeper before 5 December | +0.47% ± 0.10 | +0.80% | 41% | -20.5% | -9.6% | $987 | $8.22 |
-| Recreational bettors only | +2.37% ± 0.19 | +2.25% | 44% | -23.7% | -13.6% | $745 | $5.96 |
-| News traders | -2.19% ± 0.16 | -3.57% | 67% | -26.6% | -14.4% | $844 | $7.03 |
-| Correlation sharps | +1.96% ± 0.17 | +0.45% | 48% | -25.4% | -10.7% | $884 | $6.93 |
-| Keeper 60 s behind Kalshi | -2.19% ± 0.13 | -2.48% | 66% | -28.0% | -13.1% | $900 | $7.74 |
-| Insiders on 3% of games | +1.59% ± 0.17 | +1.29% | 46% | -25.4% | -12.3% | $820 | $6.55 |
-| All informed traders at once | -2.06% ± 0.11 | -1.58% | 66% | -28.3% | -12.2% | $964 | $8.17 |
-| All informed traders, keeper before 5 December | +0.62% ± 0.08 | +1.21% | 33% | -19.4% | -7.5% | $1049 | $8.79 |
-| Production without hedging | +1.78% ± 0.17 | +1.57% | 45% | -25.4% | -12.3% | $817 | $6.52 |
-| Hedge from 25% exposure | +1.12% ± 0.14 | +0.63% | 45% | -27.1% | -10.6% | $1203 | $9.72 |
-| Deeper pools: $5,000 deposit | +0.50% ± 0.19 | +2.49% | 41% | -27.9% | -18.7% | $1236 | $8.87 |
-| Low volume: $500 per pool | +0.28% ± 0.16 | +2.00% | 39% | -29.6% | -17.8% | $313 | $2.25 |
-| Volume: $1,000 per pool | +0.81% ± 0.19 | +2.50% | 41% | -28.9% | -17.7% | $540 | $4.10 |
-| High volume: $5,000 per pool | +2.53% ± 0.09 | +2.51% | 22% | -21.0% | -4.8% | $1102 | $9.03 |
+| Production settings | +0.80% ± 0.20 | -0.27% | 50% | -26.2% | -14.7% | $757 | $6.34 |
+| Keeper before 5 December | -0.24% ± 0.17 | -1.55% | 57% | -21.2% | -13.2% | $871 | $9.65 |
+| Recreational bettors only | +1.20% ± 0.20 | +0.32% | 49% | -24.8% | -14.6% | $733 | $5.77 |
+| News traders | -3.05% ± 0.18 | -4.83% | 74% | -27.1% | -15.3% | $828 | $9.36 |
+| Correlation sharps | +1.16% ± 0.22 | -1.77% | 55% | -26.2% | -14.1% | $790 | $7.93 |
+| Keeper 60 s behind Kalshi | -3.40% ± 0.11 | -2.91% | 77% | -27.6% | -13.5% | $938 | $11.15 |
+| Insiders on 3% of games | +0.51% ± 0.20 | -0.73% | 52% | -26.2% | -14.7% | $759 | $6.38 |
+| All informed traders at once | -2.69% ± 0.11 | -1.98% | 73% | -29.5% | -12.5% | $975 | $12.46 |
+| All informed traders, keeper before 5 December | -0.37% ± 0.08 | -0.01% | 50% | -21.2% | -7.8% | $1051 | $12.62 |
+| Production without hedging | +0.80% ± 0.20 | -0.27% | 50% | -26.2% | -14.7% | $757 | $6.34 |
+| Hedge from 25% exposure | -0.99% ± 0.27 | -3.97% | 63% | -36.3% | -19.1% | $1178 | $9.43 |
+| Deeper pools: $5,000 deposit | +0.02% ± 0.21 | +2.36% | 41% | -28.7% | -20.8% | $1180 | $8.76 |
+| Low volume: $500 per pool | -0.04% ± 0.20 | +2.62% | 39% | -30.3% | -23.5% | $326 | $2.84 |
+| Volume: $1,000 per pool | +0.17% ± 0.22 | +2.15% | 43% | -30.8% | -20.3% | $514 | $4.31 |
+| High volume: $5,000 per pool | +1.34% ± 0.11 | +0.81% | 41% | -21.8% | -6.9% | $1044 | $8.97 |
 
 - **Production settings:** What runs today: pools open when the lister would open them, the keeper keeps what the pool quotes on Kalshi's price before and during the game, hedges exposed vaults, and anyone may trade against Kalshi's public price.
 - **Keeper before 5 December:** The keeper as it ran until 5 December: no repricing until 15 minutes before kickoff, and in play it fitted the base alone, so the lean from earlier trades pushed the price past Kalshi.
@@ -50,9 +50,9 @@ LP return is the vault's profit at settlement over the $2,000 deposit (unless th
 
 | League | Pools | LP return / pool | Pools losing |
 |---|---|---|---|
-| NHL | 1353 | +1.66% ± 0.24 | 46% |
-| NFL | 393 | +1.34% ± 0.44 | 48% |
-| NBA | 1176 | +2.06% ± 0.27 | 43% |
+| NHL | 1353 | +0.86% ± 0.30 | 52% |
+| NFL | 393 | +0.46% ± 0.52 | 51% |
+| NBA | 1176 | +0.85% ± 0.33 | 49% |
 
 ## Who won and who lost
 
@@ -60,21 +60,21 @@ Profit per pool by trader type. Positive means the traders took money from the p
 
 | Scenario | Recreational | Kalshi arbitrage | News traders | Correlation sharps | Insiders |
 |---|---|---|---|---|---|
-| Production settings | −$54 | +$12 | – | – | – |
-| Keeper before 5 December | −$79 | +$61 | – | – | – |
-| Recreational bettors only | −$53 | – | – | – | – |
-| News traders | −$39 | +$0.86 | +$75 | – | – |
-| Correlation sharps | −$45 | +$2.92 | – | −$3.56 | – |
-| Keeper 60 s behind Kalshi | −$36 | +$72 | – | – | – |
-| Insiders on 3% of games | −$57 | +$11 | – | – | +$7.43 |
-| All informed traders at once | −$25 | +$37 | +$27 | −$9.45 | +$2.96 |
-| All informed traders, keeper before 5 December | −$65 | +$25 | +$26 | −$12 | +$3.37 |
-| Production without hedging | −$54 | +$12 | – | – | – |
-| Hedge from 25% exposure | −$82 | +$19 | – | – | – |
-| Deeper pools: $5,000 deposit | −$62 | +$28 | – | – | – |
-| Low volume: $500 per pool | −$19 | +$11 | – | – | – |
-| Volume: $1,000 per pool | −$31 | +$11 | – | – | – |
-| High volume: $5,000 per pool | −$69 | +$9.85 | – | – | – |
+| Production settings | −$30 | +$7.35 | – | – | – |
+| Keeper before 5 December | −$65 | +$60 | – | – | – |
+| Recreational bettors only | −$30 | – | – | – | – |
+| News traders | −$23 | −$0.84 | +$76 | – | – |
+| Correlation sharps | −$32 | +$0.44 | – | +$0.35 | – |
+| Keeper 60 s behind Kalshi | −$18 | +$74 | – | – | – |
+| Insiders on 3% of games | −$33 | +$7.35 | – | – | +$8.89 |
+| All informed traders at once | −$15 | +$35 | +$24 | −$5.95 | +$2.66 |
+| All informed traders, keeper before 5 December | −$60 | +$28 | +$29 | −$8.16 | +$6.17 |
+| Production without hedging | −$30 | +$7.35 | – | – | – |
+| Hedge from 25% exposure | −$51 | +$9.83 | – | – | – |
+| Deeper pools: $5,000 deposit | −$31 | +$21 | – | – | – |
+| Low volume: $500 per pool | −$12 | +$10 | – | – | – |
+| Volume: $1,000 per pool | −$17 | +$9.57 | – | – | – |
+| High volume: $5,000 per pool | −$41 | +$5.40 | – | – | – |
 
 ## The same limits for everyone
 
@@ -84,18 +84,18 @@ No trader is ever refused for winning: the program has no per-wallet state that 
 
 | Trader | Bets | Filled | Cut by bet size | Cut or refused by exposure | Paused or closed | Profit |
 |---|---|---|---|---|---|---|
-| Recreational | 284703 | 29% | 2% | 35% | 3% | −$158371 |
-| Kalshi arbitrage | 196850 | 14% | 4% | 46% | 24% | +$35374 |
+| Recreational | 284703 | 33% | 2% | 44% | 3% | −$86892 |
+| Kalshi arbitrage | 40250 | 2% | 0% | 28% | 67% | +$21490 |
 
 **All informed traders at once**
 
 | Trader | Bets | Filled | Cut by bet size | Cut or refused by exposure | Paused or closed | Profit |
 |---|---|---|---|---|---|---|
-| Recreational | 285386 | 12% | 1% | 73% | 3% | −$73837 |
-| Kalshi arbitrage | 274704 | 14% | 4% | 53% | 25% | +$109506 |
-| News traders | 111220 | 15% | 7% | 63% | 0% | +$80069 |
-| Correlation sharps | 509085 | 5% | 1% | 77% | 17% | −$27622 |
-| Insiders | 1154 | 3% | 6% | 94% | 0% | +$8643 |
+| Recreational | 285386 | 13% | 1% | 78% | 3% | −$43124 |
+| Kalshi arbitrage | 186797 | 3% | 0% | 57% | 36% | +$102808 |
+| News traders | 72551 | 4% | 1% | 81% | 0% | +$70682 |
+| Correlation sharps | 496797 | 1% | 0% | 82% | 17% | −$17379 |
+| Insiders | 1082 | 1% | 0% | 100% | 0% | +$7769 |
 
 ## Are the combo prices right?
 
