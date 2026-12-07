@@ -1,7 +1,7 @@
 # Scope and status
 
 What Ordo is today, what it is not, and how far it is from a real-money
-launch. Last checked 5 December 2026.
+launch. Last checked 7 December 2026.
 
 ## What runs today
 
@@ -21,6 +21,20 @@ launch. Last checked 5 December 2026.
   5 December; before, a pool kept its listing price until 15 minutes before
   kickoff, and the [back-test](backtest.md) showed Kalshi arbitrage taking most
   of the LPs' income).
+- **Fees:** since 6 December, pools open deep (20 × the deposit) and keep that
+  depth to kickoff. A bet pays 2.5% plus a size fee that grows with the bet, plus
+  up to 5% more once it would take the pool past 98% of its exposure limit;
+  in-play bets pay no extra fee. LPs get 80% of fees. This prices small combos
+  below Kalshi's and gives LPs +0.80% per pool in the back-test, down from
+  +1.78% ([proof.md](proof.md)). Pools listed before the services were
+  redeployed keep the old settings until they settle.
+  - **When to revisit:** once there are real bets to measure (the back-test's
+    bettors are simulated), or before asking outside LPs to deposit. The first
+    levers are moving the fee split to 90/10 for LPs (about +0.96% per pool, paid for by the protocol's share; no
+    change for bettors) and a middle setting (the surcharge from 95% and a 3%
+    base fee: about +1.0–1.15% per pool, still cheaper than Kalshi before
+    kickoff, about level in play). `pnpm --filter @predictorial/backtest sweep` re-runs the
+    comparison.
 - **Settlement:**
   - Game legs settle from Kalshi's result, proposed by the relayer key onto a
     devnet mirror of a DFlow ledger. Anyone can finalize after a 30-minute
